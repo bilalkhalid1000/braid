@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useHotkeyRecorder } from "@tanstack/react-hotkeys";
 import { useQuery } from "@tanstack/react-query";
 
@@ -65,10 +65,10 @@ const FRAME =
 const NAV =
   "flex flex-col gap-1 px-4 pt-8 pb-4 bg-chrome-alt border-r border-r-border";
 
-const TITLE = "mt-0 mr-0 mb-6 ml-3 text-lead font-semibold tracking-[-0.01em]";
+const TITLE = "mt-0 mr-0 mb-5 ml-3 text-lead font-semibold tracking-[-0.01em]";
 
 const TAB =
-  "flex items-center gap-4 p-3 bg-transparent border-0 border-l-2 " +
+  "flex items-center gap-4 px-3 py-[7px] bg-transparent border-0 border-l-2 " +
   "rounded-r-sm text-left cursor-pointer";
 
 const NAV_HINT =
@@ -86,12 +86,11 @@ const WARNING =
   "text-small leading-[1.5]";
 
 const GROUP_HEADING =
-  "mt-0 mb-2 uppercase tracking-[0.09em] text-micro font-semibold text-text-dim";
+  "mt-0 mb-3 ml-1 uppercase tracking-[0.09em] text-micro font-semibold text-text-dim";
 
 /* `group` so a row can reveal its own reset link on hover or focus. */
 const ROW =
-  "group grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 " +
-  "pt-2 pr-3 pb-2 pl-0 border-b border-b-border-soft " +
+  "group grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-6 py-[5px] " +
   "[&:hover_.hover-only]:opacity-100 [&:focus-within_.hover-only]:opacity-100";
 
 const LABEL =
@@ -119,6 +118,14 @@ const ADD =
 
 const CONFLICT = "col-span-full pb-2 text-micro text-modified";
 
+const CARD =
+  "divide-y divide-border-soft overflow-hidden rounded-lg border border-border-soft bg-surface";
+
+/* Hidden by the stylesheet rather than by counting: only the rows know whether
+   they matched, and they are drawn by the sections, below this. */
+const RESULT_GROUP = "mb-10 [&:not(:has([data-row]))]:hidden";
+const NO_RESULTS = "text-text-faint [:has([data-row])>&]:hidden";
+
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), ' +
   'textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -132,21 +139,23 @@ export function SettingsDialog({
   initialSection?: Section;
 }) {
   const [section, setSection] = useState<Section>(initialSection);
+  const [query, setQuery] = useState("");
   const tip = useTip();
-  const [cursor, setCursor] = useState(0);
+  /** "<section>:<row key>", so a search showing several sections at once
+   *  still has exactly one cursor. */
+  const [cursor, setCursor] = useState<string | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
-  // What the section currently on screen put up, and how to put the caret in
-  // one of them. Kept in a ref rather than state because it is rewritten on
-  // every render and reading it is the only thing anybody does.
-  const rows = useRef<Row[]>([]);
-  const focusRow = useRef<(key: string) => void>(() => {});
+  // What each section on screen put up, and how to put the caret in one of
+  // them. Kept in a ref rather than state because it is rewritten on every
+  // render and reading it is the only thing anybody does.
+  const registry = useRef(
+    new Map<Section, { rows: Row[]; focus: (key: string) => void }>(),
+  );
 
-  const register = useCallback((next: Row[], focus: (key: string) => void) => {
-    rows.current = next;
-    focusRow.current = focus;
-  }, []);
+  const searching = query.trim() !== "";
+  const shownSections = searching ? SECTIONS : SECTIONS.filter((s) => s.id === section);
 
   // The dialog owns the keyboard while it is open: the app's own commands are
   // suspended, so digits here are unambiguous.
@@ -155,26 +164,32 @@ export function SettingsDialog({
   /** Rows worth stopping on. A row with nothing to do to it is skipped rather
    *  than selected, because a cursor sitting somewhere that answers no key is
    *  how a keyboard interface starts feeling broken. */
-  const stops = () =>
-    rows.current
-      .map((row, index) => ({ row, index }))
-      .filter(({ row }) => row.adjust || row.activate || row.editable);
+  /** Every row on screen, in the order it is drawn. */
+  const flat = () =>
+    shownSections.flatMap(({ id }) =>
+      (registry.current.get(id)?.rows ?? []).map((row) => ({ id: `${id}:${row.key}`, section: id, row })),
+    );
+
+  const isStop = (row: Row) => Boolean(row.adjust || row.activate || row.editable);
 
   // Start on something. About opens with two lines that only state a version,
   // so the first row is not always one the cursor belongs on. Children's
   // effects run before this one, so the rows are already registered by now.
+  // A new search starts over on its first match.
   useEffect(() => {
-    const first = stops()[0];
-    setCursor(first ? first.index : 0);
+    setCursor(flat().find(({ row }) => isStop(row))?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section]);
+  }, [section, query]);
 
-  const here = () => rows.current[cursor];
+  const here = () => flat().find(({ id }) => id === cursor);
 
   const goToSection = (next: Section) => {
+    setQuery("");
     setSection(next);
-    setCursor(0);
   };
+
+  const searchBox = () =>
+    frame.current?.querySelector<HTMLInputElement>('[data-filter="settings"]') ?? null;
 
   /** Put the keyboard back where the cursor is. A control left holding focus
    *  after a click would keep answering keys the dialog has already handled. */
@@ -206,7 +221,30 @@ export function SettingsDialog({
       return;
     }
 
-    const action = settingsAction(e.key, isEditing(e.target), SECTIONS.length);
+    // The search box hands the arrows to the results below it, so typing and
+    // then pressing down lands on the first match.
+    const inSearch = e.target === searchBox();
+    if (inSearch && e.key === "Escape" && query) {
+      e.preventDefault();
+      e.stopPropagation();
+      setQuery("");
+      return;
+    }
+    const passThrough = inSearch && (e.key === "ArrowDown" || e.key === "ArrowUp");
+
+    // Escape clears a search before it closes anything.
+    if (e.key === "Escape" && searching && !isEditing(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      setQuery("");
+      return;
+    }
+
+    const action = settingsAction(
+      e.key,
+      isEditing(e.target) && !passThrough,
+      SECTIONS.length,
+    );
     if (action.kind === "none") return;
 
     // Handled here and nowhere else. Without this a focused select would take
@@ -224,32 +262,37 @@ export function SettingsDialog({
         takeBack();
         return;
 
+      case "search":
+        searchBox()?.focus();
+        return;
+
       case "section":
         goToSection(SECTIONS[action.index]!.id);
         takeBack();
         return;
 
       case "move": {
+        const rows = flat();
         const at = nextStop(
-          stops().map(({ index }) => index),
-          cursor,
+          rows.flatMap(({ row }, index) => (isStop(row) ? [index] : [])),
+          rows.findIndex(({ id }) => id === cursor),
           action.delta,
         );
-        if (at !== null) setCursor(at);
+        if (at !== null) setCursor(rows[at]!.id);
         takeBack();
         return;
       }
 
       case "adjust":
-        here()?.adjust?.(action.delta);
+        here()?.row.adjust?.(action.delta);
         return;
 
       case "activate": {
-        const row = here();
-        if (!row) return;
+        const found = here();
+        if (!found) return;
         // A box you type in takes the caret; everything else just happens.
-        if (row.editable) focusRow.current(row.key);
-        else row.activate?.();
+        if (found.row.editable) registry.current.get(found.section)?.focus(found.row.key);
+        else found.row.activate?.();
         return;
       }
     }
@@ -274,11 +317,19 @@ export function SettingsDialog({
             Settings
           </h2>
 
+          <FilterInput
+            value={query}
+            onChange={setQuery}
+            placeholder="Search settings  /"
+            name="settings"
+            className="mb-4"
+          />
+
           {SECTIONS.map((item, index) => (
             <button
               key={item.id}
               className={`${TAB} ${
-                section === item.id
+                section === item.id && !searching
                   ? "bg-select border-l-accent font-semibold text-text"
                   : "border-l-transparent text-text-dim hover:bg-surface-alt hover:text-text"
               }`}
@@ -290,12 +341,18 @@ export function SettingsDialog({
               aria-current={section === item.id}
               onClick={() => goToSection(item.id)}
             >
-              <kbd className={section === item.id ? "bg-accent border-accent text-white" : ""}>{index + 1}</kbd>
+              <kbd className={section === item.id && !searching ? "bg-accent border-accent text-white" : ""}>
+                {index + 1}
+              </kbd>
               <span>{item.label}</span>
             </button>
           ))}
 
           <p className={NAV_HINT}>
+            <Keys>
+              <kbd>/</kbd> search
+            </Keys>{" "}
+            ·{" "}
             <Keys>
               <kbd>1</kbd>–<kbd>{SECTIONS.length}</kbd> jump
             </Keys>{" "}
@@ -321,19 +378,51 @@ export function SettingsDialog({
         </nav>
 
         <div className="overflow-y-auto px-12 pt-8 pb-12">
-          <header className="mb-6 pb-4 border-b border-b-border">
-            <h3 className="m-0 text-lead font-semibold tracking-[-0.01em]">{current.label}</h3>
-            <p className="mt-1 mb-0 text-small text-text-dim">{current.blurb}</p>
+          <header className="mb-8">
+            <h3 className="m-0 text-display font-semibold tracking-[-0.02em]">
+              {searching ? "Search" : current.label}
+            </h3>
+            <p className="mt-1 mb-0 text-small text-text-dim">
+              {searching ? `Settings matching “${query.trim()}”` : current.blurb}
+            </p>
           </header>
 
-          <SettingsCursor value={{ index: cursor, setIndex: setCursor, register }}>
-            {section === "general" && <GeneralSection />}
-            {section === "diff" && <DiffSection />}
-            {section === "shortcuts" && <ShortcutsSection />}
-            {section === "commands" && <CommandsSection />}
-            {section === "updates" && <UpdatesSection />}
-            {section === "about" && <AboutSection />}
-          </SettingsCursor>
+          {shownSections.map((item) => {
+            // A search that names the section shows all of it.
+            const scoped = searching && !matchesFilter(item.label, query.trim()) ? query.trim() : "";
+            const scope = {
+              at: (key: string) => cursor === `${item.id}:${key}`,
+              point: (key: string) => setCursor(`${item.id}:${key}`),
+              register: (rows: Row[], focus: (key: string) => void) =>
+                registry.current.set(item.id, { rows, focus }),
+              query: scoped,
+              searching,
+            };
+
+            const body = (
+              <SectionScope key={item.id} value={scope} onGone={() => registry.current.delete(item.id)}>
+                {item.id === "general" && <GeneralSection />}
+                {item.id === "diff" && <DiffSection />}
+                {item.id === "shortcuts" && <ShortcutsSection />}
+                {item.id === "commands" && <CommandsSection />}
+                {item.id === "updates" && <UpdatesSection />}
+                {item.id === "about" && <AboutSection />}
+              </SectionScope>
+            );
+
+            return searching ? (
+              <section key={item.id} className={RESULT_GROUP}>
+                <h4 className={GROUP_HEADING}>{item.label}</h4>
+                {body}
+              </section>
+            ) : (
+              body
+            );
+          })}
+
+          {searching && (
+            <p className={NO_RESULTS}>Nothing matches that. Try a word from a setting's name.</p>
+          )}
         </div>
 
         <button className={CLOSE} {...tip("Close settings")} onClick={onClose}>
@@ -342,6 +431,22 @@ export function SettingsDialog({
       </div>
     </div>
   );
+}
+
+/** One section's view of the cursor. Forgets the section's rows when it goes,
+ *  so the keys never act on something no longer drawn. */
+function SectionScope({
+  value,
+  onGone,
+  children,
+}: {
+  value: React.ComponentProps<typeof SettingsCursor>["value"];
+  onGone: () => void;
+  children: React.ReactNode;
+}) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onGone, []);
+  return <SettingsCursor value={value}>{children}</SettingsCursor>;
 }
 
 function GeneralSection() {
@@ -600,11 +705,15 @@ function ShortcutsSection() {
     return map;
   }, [conflicts]);
 
+  // The dialog's search stands in for this box while it holds something.
+  const searching = cursor?.searching ?? false;
+  const needle = searching ? (cursor?.query ?? "") : filter;
+
   const shown = COMMANDS.filter(
     (command) =>
-      matchesFilter(command.label, filter) ||
-      matchesFilter(command.category, filter) ||
-      (keymap[command.id] ?? []).some((binding) => matchesFilter(binding, filter)),
+      matchesFilter(command.label, needle) ||
+      matchesFilter(command.category, needle) ||
+      (keymap[command.id] ?? []).some((binding) => matchesFilter(binding, needle)),
   );
 
   const groups = new Map<string, CommandDef[]>();
@@ -634,7 +743,7 @@ function ShortcutsSection() {
     );
   });
 
-  const at = flat[cursor?.index ?? -1];
+  const at = flat.find((command) => cursor?.at(command.id));
 
   const setBindings = (id: string, bindings: string[]) =>
     update({ keymap: { ...settings.keymap, [id]: bindings } });
@@ -647,57 +756,63 @@ function ShortcutsSection() {
 
   return (
     <>
-      <div className="mb-3 flex items-center gap-4">
-        <FilterInput
-          value={filter}
-          onChange={setFilter}
-          placeholder="Filter commands"
-          matches={shown.length}
-          className="flex-1"
-        />
-        <button
-          className="btn"
-          disabled={changedCount === 0}
-          {...tip("Reset all", undefined, "Every shortcut back to what it ships with")}
-          onClick={() => update({ keymap: {} })}
-        >
-          Reset all{changedCount > 0 && ` (${changedCount})`}
-        </button>
-      </div>
+      {!searching && (
+        <>
+          <div className="mb-3 flex items-center gap-4">
+            <FilterInput
+              value={filter}
+              onChange={setFilter}
+              placeholder="Filter commands"
+              matches={shown.length}
+              className="flex-1"
+            />
+            <button
+              className="btn"
+              disabled={changedCount === 0}
+              {...tip("Reset all", undefined, "Every shortcut back to what it ships with")}
+              onClick={() => update({ keymap: {} })}
+            >
+              Reset all{changedCount > 0 && ` (${changedCount})`}
+            </button>
+          </div>
 
-      <p className={NOTE_TIGHT}>
-        Click a key to record a new one. Escape cancels, Backspace clears.
-      </p>
+          <p className={NOTE_TIGHT}>
+            Click a key to record a new one. Escape cancels, Backspace clears.
+          </p>
 
-      {conflicts.length > 0 && (
-        <p className={WARNING}>
-          {conflicts.length === 1 ? "One key is" : `${conflicts.length} keys are`} bound twice
-          in a way that can collide. Whichever was registered last wins.
-        </p>
+          {conflicts.length > 0 && (
+            <p className={WARNING}>
+              {conflicts.length === 1 ? "One key is" : `${conflicts.length} keys are`} bound twice
+              in a way that can collide. Whichever was registered last wins.
+            </p>
+          )}
+        </>
       )}
 
       {[...groups].map(([category, commands]) => (
-        <section key={category} className="mb-8">
-          <h4 className={GROUP_HEADING}>{category}</h4>
+        <section key={category} className={searching ? "mb-4" : "mb-8"}>
+          {!searching && <h4 className={GROUP_HEADING}>{category}</h4>}
 
-          {commands.map((command) => (
-            <ShortcutRow
-              key={command.id}
-              at={command.id === at?.id}
-              command={command}
-              bindings={keymap[command.id] ?? []}
-              changed={command.id in settings.keymap}
-              rivals={rivals.get(command.id) ?? []}
-              editing={editing}
-              onEditing={setEditing}
-              onSet={(bindings) => setBindings(command.id, bindings)}
-              onReset={() => resetBinding(command.id)}
-            />
-          ))}
+          <div className={CARD}>
+            {commands.map((command) => (
+              <ShortcutRow
+                key={command.id}
+                at={command.id === at?.id}
+                command={command}
+                bindings={keymap[command.id] ?? []}
+                changed={command.id in settings.keymap}
+                rivals={rivals.get(command.id) ?? []}
+                editing={editing}
+                onEditing={setEditing}
+                onSet={(bindings) => setBindings(command.id, bindings)}
+                onReset={() => resetBinding(command.id)}
+              />
+            ))}
+          </div>
         </section>
       ))}
 
-      {shown.length === 0 && (
+      {shown.length === 0 && !searching && (
         <p className="text-text-faint">
           No command matches that. Try a category, like “git” or “panels”.
         </p>
@@ -745,6 +860,7 @@ function ShortcutRow({
       // find these rows by their class, which tied them to a stylesheet
       // rather than to what the row is.
       data-command={command.id}
+      data-row
       data-at={at || undefined}
       ref={(node) => {
         // Follow the cursor. A list this long scrolls well past the pane, and
@@ -754,7 +870,9 @@ function ShortcutRow({
       className={[
         ROW,
         rivals.length > 0 && "shadow-[inset_3px_0_0_var(--color-modified)]",
-        at ? "bg-select" : "hover:bg-surface-alt",
+        at
+          ? "bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]"
+          : "hover:bg-surface-alt",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -912,10 +1030,10 @@ function UpdatesSection() {
     <>
       <SettingsRows rows={rows} />
 
-      <p className={NOTE}>
+      <Prose>
         Updates are signed. Braid refuses anything that is not signed with the key this
         build was made against, so a release has to come from whoever holds that key.
-      </p>
+      </Prose>
     </>
   );
 }
@@ -998,18 +1116,25 @@ function AboutSection() {
     <>
       <SettingsRows rows={rows} />
 
-      <p className={NOTE}>
+      <Prose>
         Settings, shortcuts and the list of open repositories are stored as JSON beside the
         app's own config, so they can be read, edited or deleted by hand.
-      </p>
+      </Prose>
 
-      <p className={NOTE}>
+      <Prose>
         Writes go through your own <span className="mono">git</span>, so hooks, credential
         helpers, signing and LFS behave exactly as they do in your terminal. Braid never asks
         for a password itself.
-      </p>
+      </Prose>
     </>
   );
+}
+
+/** A note under a section's rows. Left out of search results, which are a
+ *  list of settings rather than the pages they sit on. */
+function Prose({ children }: { children: React.ReactNode }) {
+  const cursor = useSettingsCursor();
+  return cursor?.searching ? null : <p className={NOTE}>{children}</p>;
 }
 
 function describe(stage: ReturnType<typeof useUpdater>["stage"]): string {

@@ -183,4 +183,37 @@ describe("the settings dialog, by keyboard alone", () => {
       !before,
     );
   });
+
+  it("searches every section, and the keys act on what it found", async () => {
+    await open();
+
+    press("/");
+    const box = document.activeElement as HTMLInputElement;
+    expect(box.type).toBe("search");
+
+    // React only hears a value set the way the browser sets it.
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        box,
+        "whitespace",
+      );
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    // Ignore whitespace lives in Diff, not in General where the dialog opened.
+    const rows = [...host.querySelectorAll("[data-row]")];
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Ignore whitespace"),
+    ]);
+
+    const toggle = () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const before = toggle().checked;
+    press("ArrowDown");
+    press("Enter");
+    expect(toggle().checked).toBe(!before);
+
+    // Escape clears the search before it would close anything.
+    press("Escape");
+    expect(host.querySelectorAll("[data-row]").length).toBeGreaterThan(1);
+  });
 });

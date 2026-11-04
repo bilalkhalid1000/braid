@@ -10,6 +10,8 @@ export type SettingsAction =
   | { kind: "close" }
   /** Out of the field being typed in, back to the cursor. */
   | { kind: "leave" }
+  /** Into the search box. */
+  | { kind: "search" }
   | { kind: "section"; index: number }
   | { kind: "move"; delta: number }
   | { kind: "adjust"; delta: number }
@@ -38,6 +40,8 @@ export function settingsAction(
   }
 
   switch (key) {
+    case "/":
+      return { kind: "search" };
     case "ArrowDown":
     case "j":
       return { kind: "move", delta: 1 };

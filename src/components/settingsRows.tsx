@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { matchesFilter } from "./FilterInput";
+
 /** One line in a settings section.
  *
  *  A row describes what it is worth doing to it rather than what keys do it, so
@@ -30,11 +32,24 @@ export interface Row {
 }
 
 interface Cursor {
-  index: number;
-  setIndex: (index: number) => void;
+  /** The cursor is on this row of the section. Keyed rather than indexed, so
+   *  several sections can be on screen at once while searching. */
+  at: (key: string) => boolean;
+  point: (key: string) => void;
   /** Called after every render so the dialog's keys act on what is on screen. */
   register: (rows: Row[], focus: (key: string) => void) => void;
+  /** What rows in this section must match. Empty when the search names the
+   *  section itself, so "diff" shows all of Diff. */
+  query: string;
+  /** The search box holds something, so prose around the rows stands down. */
+  searching: boolean;
 }
+
+/** Labels and plain-text hints, because those are what someone remembers a
+ *  setting by. A hint that is markup is skipped rather than flattened. */
+export const rowMatches = (row: Row, query: string) =>
+  matchesFilter(row.label, query) ||
+  (typeof row.hint === "string" && matchesFilter(row.hint, query));
 
 const CursorContext = createContext<Cursor | null>(null);
 
@@ -47,8 +62,11 @@ export function useSettingsCursor() {
 /* The whole point of the cursor: something has to show where it is. Selection
    rather than focus, because the keys are handled by the dialog and the browser
    is not moving focus at all -- so the browser draws nothing. */
-const ROW = "flex items-start gap-12 border-b border-b-border-soft px-3 py-6 -mx-3 rounded-sm";
-const ROW_AT = "bg-select";
+const CARD =
+  "divide-y divide-border-soft overflow-hidden rounded-lg border border-border-soft bg-surface";
+const ROW = "flex items-center gap-12 px-7 py-6";
+/* The app's cursor mark: an inset accent outline, as in the sidebar. */
+const ROW_AT = "bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]";
 
 export function SettingsRows({ rows }: { rows: Row[] }) {
   const cursor = useSettingsCursor();
@@ -63,27 +81,31 @@ export function SettingsRows({ rows }: { rows: Row[] }) {
   // After every render, not on a dependency list: the rows are rebuilt from
   // settings each time, and a stale list would act on the value before the one
   // being looked at.
+  const shown = rows.filter((row) => rowMatches(row, cursor?.query ?? ""));
+
   useEffect(() => {
-    cursor?.register(rows, focus);
+    cursor?.register(shown, focus);
   });
 
+  if (shown.length === 0) return null;
+
   return (
-    <>
-      {rows.map((row, index) => (
+    <div className={CARD}>
+      {shown.map((row) => (
         <SettingRow
           key={row.key}
           row={row}
           // Only where there is something to do. A highlight on a line that
           // answers nothing reads as the keyboard having stopped working.
-          at={cursor?.index === index && Boolean(row.adjust || row.activate || row.editable)}
-          onPoint={() => cursor?.setIndex(index)}
+          at={Boolean(cursor?.at(row.key) && (row.adjust || row.activate || row.editable))}
+          onPoint={() => cursor?.point(row.key)}
           hold={(element) => {
             if (element) controls.current.set(row.key, element);
             else controls.current.delete(row.key);
           }}
         />
       ))}
-    </>
+    </div>
   );
 }
 
@@ -128,22 +150,23 @@ function SettingRow({
     // being looked at never moved.
     <div
       ref={element}
+      data-row
       className={`${ROW} ${at ? ROW_AT : ""}`}
       onMouseEnter={onPoint}
       onFocusCapture={onPoint}
     >
       <div className="grid min-w-0 flex-1 gap-1">
-        <label className="w-fit cursor-pointer font-semibold" htmlFor={id}>
+        <label className="w-fit cursor-pointer text-ui font-semibold" htmlFor={id}>
           {row.label}
         </label>
         {row.hint && (
-          <span className="text-small leading-[1.5] text-text-dim" id={hintId}>
+          <span className="max-w-[68ch] text-small leading-[1.5] text-text-dim" id={hintId}>
             {row.hint}
           </span>
         )}
       </div>
 
-      <div className="flex-none pt-1">{control}</div>
+      <div className="flex-none">{control}</div>
     </div>
   );
 }
@@ -153,6 +176,15 @@ function SettingRow({
 const FIELD =
   "rounded-sm border border-border bg-surface px-3 py-1 text-body " +
   "focus-visible:outline-2 focus-visible:outline-accent";
+
+/* Still a native checkbox, so it keeps its label, focus and announcement --
+   only drawn as a switch, which says "on or off" faster than a tick box. */
+const SWITCH =
+  "relative h-[18px] w-[32px] flex-none cursor-pointer appearance-none rounded-full bg-border " +
+  "transition-colors checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 " +
+  "focus-visible:outline-accent before:absolute before:top-[2px] before:left-[2px] " +
+  "before:size-[14px] before:rounded-full before:bg-white before:shadow-sm " +
+  "before:transition-transform before:content-[''] checked:before:translate-x-[14px]";
 
 export function toggleRow(
   key: string,
@@ -172,7 +204,7 @@ export function toggleRow(
     control: (
       <input
         type="checkbox"
-        className="accent-accent"
+        className={SWITCH}
         checked={value}
         onChange={(e) => onChange(e.target.checked)}
       />
