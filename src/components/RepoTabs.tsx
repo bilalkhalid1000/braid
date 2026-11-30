@@ -177,12 +177,14 @@ export function RepoTabs({
         // Spread first, then overridden below: the tab needs the tip's own
         // dismiss-on-press *and* its drag, and a bare spread would silently
         // replace one with the other.
-        const shelf = repo.id === LIBRARY_TAB;
+        const shelf = repo.root === "";
         const state = shelf ? undefined : stateFor?.(repo.id);
         const note = state && describe(state);
         // The list has no path to describe, so its tip says what it is.
         const tipProps = shelf
-          ? tip("Every repository you have added", "repo.library")
+          ? repo.id === LIBRARY_TAB
+            ? tip("Every repository you have added", "repo.library")
+            : tip("Open pull requests in every repository", "repo.pullRequests")
           : tip(
               state?.branch ? `${repo.root} — ${state.branch}` : repo.root,
               commandFor(index),

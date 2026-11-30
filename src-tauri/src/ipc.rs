@@ -807,6 +807,18 @@ pub async fn skip_operation(registry: State<'_, RepoRegistry>, id: String) -> Re
 
 // --- desktop --------------------------------------------------------------
 
+/// Whether the GitHub CLI is installed, and who it is signed in as.
+#[tauri::command]
+pub async fn gh_status() -> system::GhStatus {
+    system::gh_status().await
+}
+
+/// A GitHub CLI command, in a repository's folder whether or not it is open.
+#[tauri::command]
+pub async fn gh(dir: String, args: Vec<String>) -> Result<String> {
+    system::gh(&dir, &args).await
+}
+
 #[tauri::command]
 pub async fn open_in_file_manager(
     registry: State<'_, RepoRegistry>,

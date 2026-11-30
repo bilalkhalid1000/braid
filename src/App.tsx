@@ -64,6 +64,8 @@ import {
   LIBRARY_TAB,
 } from "./lib/library";
 import { RepoLibrary } from "./components/RepoLibrary";
+import { PullRequests } from "./components/PullRequests";
+import { PULLS_TAB } from "./lib/pulls";
 import { RepoTabs, type TabState } from "./components/RepoTabs";
 import { splitUpstream } from "./lib/upstream";
 import { FlowPlan, FlowStartPlan, type FlowPlanTarget } from "./components/FlowPlan";
@@ -193,6 +195,8 @@ export default function App() {
   const [messageHistory, setMessageHistory] = useState<Record<string, string[]>>({});
   /** Whether the repository list has a tab in the strip. */
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /** Whether the pull request list has a tab in the strip. */
+  const [pullsOpen, setPullsOpen] = useState(false);
   /** What the sidebar's keyboard cursor is on, so Merge can act on it. */
   const [sidebarCursor, setSidebarCursor] = useState<MenuTarget | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<false | "general" | "shortcuts" | "updates">(false);
@@ -556,6 +560,7 @@ export default function App() {
   const frontSettled =
     activeId === null ||
     activeId === LIBRARY_TAB ||
+    activeId === PULLS_TAB ||
     (status.data !== undefined && refs.data !== undefined) ||
     status.isError ||
     refs.isError;
@@ -585,10 +590,12 @@ export default function App() {
    *  when it has been opened. It closes like any other tab. */
   const tabs = useMemo(
     () =>
-      libraryOpen
-        ? [...repoTabs, { id: LIBRARY_TAB, name: "Repositories", root: "" }]
-        : repoTabs,
-    [repoTabs, libraryOpen],
+      [
+        ...repoTabs,
+        ...(libraryOpen ? [{ id: LIBRARY_TAB, name: "Repositories", root: "" }] : []),
+        ...(pullsOpen ? [{ id: PULLS_TAB, name: "Pull requests", root: "" }] : []),
+      ],
+    [repoTabs, libraryOpen, pullsOpen],
   );
 
   /** Something in front whenever there is something to be in front of.
@@ -608,7 +615,8 @@ export default function App() {
 
   /** The list is the whole window when it is the tab in front, and when there
    *  is no repository open at all — an empty app has nothing else to show. */
-  const showLibrary = activeId === LIBRARY_TAB || repoTabs.length === 0;
+  const showPulls = activeId === PULLS_TAB;
+  const showLibrary = !showPulls && (activeId === LIBRARY_TAB || repoTabs.length === 0);
 
   /** Whether the strip on screen is this window's own state yet.
    *
@@ -639,11 +647,11 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restored, hadTabs, sessionKey]);
 
-  const activeRepo = tabs.find((r) => r.id === activeId && r.id !== LIBRARY_TAB);
+  const activeRepo = tabs.find((r) => r.id === activeId && r.root !== "");
   const head = status.data;
   // Null while the repository list is the tab in front: everything scoped to a
   // repository has none, which is exactly true.
-  const id = activeId === LIBRARY_TAB ? null : activeId;
+  const id = activeId === LIBRARY_TAB || activeId === PULLS_TAB ? null : activeId;
   // Busy means this repository is: a pull in another tab is that tab's
   // business, and greying every commit box in the window for it made the
   // app feel single-threaded when the backend is anything but.
@@ -754,6 +762,12 @@ Takes it off this list only. Nothing on disk is touched, and you can add it agai
       danger: true,
       onConfirm: () => library.remove(path),
     });
+  };
+
+  /** Show every open pull request, as a tab in the strip. */
+  const openPullsTab = () => {
+    setPullsOpen(true);
+    setActiveId(PULLS_TAB);
   };
 
   /** Show the repository list, as a tab in the strip. */
@@ -928,6 +942,11 @@ Takes it off this list only. Nothing on disk is touched, and you can add it agai
         hint: shortcutLabel(keymap["repo.library"]),
         onClick: openLibraryTab,
       },
+      {
+        label: "Pull requests…",
+        hint: shortcutLabel(keymap["repo.pullRequests"]),
+        onClick: openPullsTab,
+      },
     ]);
 
   const reorderTabs = (from: number, to: number) =>
@@ -973,9 +992,9 @@ Takes it off this list only. Nothing on disk is touched, and you can add it agai
   const closeRepo = async (repoId: string) => {
     // The list is a tab but not a repository: closing it puts it away rather
     // than asking the backend to drop a session it never had.
-    if (repoId === LIBRARY_TAB) {
-      setLibraryOpen(false);
-      if (activeId === LIBRARY_TAB) setActiveId(repoTabs[0]?.id ?? null);
+    if (repoId === LIBRARY_TAB || repoId === PULLS_TAB) {
+      (repoId === LIBRARY_TAB ? setLibraryOpen : setPullsOpen)(false);
+      if (activeId === repoId) setActiveId(repoTabs[0]?.id ?? null);
       return;
     }
 
@@ -2947,7 +2966,9 @@ The stashed changes are discarded.`,
     "view.filter": () => {
       const wanted = searchOpen
         ? "search"
-        : showLibrary
+        : showPulls
+          ? "pulls"
+          : showLibrary
           ? "library"
           : isSidebarPanel(focusedPanel)
             ? "sidebar"
@@ -2965,6 +2986,7 @@ The stashed changes are discarded.`,
     "repo.create": createRepo,
     "repo.clone": cloneRepo,
     "repo.library": openLibraryTab,
+    "repo.pullRequests": openPullsTab,
     "repo.rename": activeRepo ? () => editRepo(activeRepo.root) : undefined,
     // The tab in front, not the repository in front: the repository list is
     // a tab too, and it was the one case this could not close.
@@ -3176,6 +3198,11 @@ The stashed changes are discarded.`,
                 hint: shortcutLabel(keymap["repo.library"]),
                 onClick: openLibraryTab,
               },
+              {
+                label: "Pull requests…",
+                hint: shortcutLabel(keymap["repo.pullRequests"]),
+                onClick: openPullsTab,
+              },
               "separator",
               {
                 label: "Close",
@@ -3202,7 +3229,16 @@ The stashed changes are discarded.`,
       {/* `id === null` as well as the flag, so the branch below can rely on
           there being a repository -- with no tab selected there is nothing
           else to show anyway. */}
-      {showLibrary || id === null ? (
+      {showPulls ? (
+        <PullRequests
+          repos={library.repos}
+          keyboardActive={!inputOpen}
+          perform={perform}
+          onMenu={openMenuAt}
+          onConfirm={setDialog}
+          onBrowse={browse}
+        />
+      ) : showLibrary || id === null ? (
         <RepoLibrary
           repos={library.repos}
           openPaths={tabs.map((repo) => repo.root)}
@@ -3451,7 +3487,7 @@ The stashed changes are discarded.`,
           scrolls off with a long list and hides when the pane is not the one
           holding the keyboard, which is exactly when you want to know what
           the other one answers to. */}
-      <KeyHints scope={showLibrary ? "library" : hintScope} />
+      <KeyHints scope={showPulls ? "pulls" : showLibrary ? "library" : hintScope} />
 
       <footer className={STATUSBAR}>
         {head && (

@@ -301,7 +301,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60],
 ];
 
-function relativeTime(seconds: number): string {
+export function relativeTime(seconds: number): string {
   const delta = seconds - Date.now() / 1000;
   const format = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 

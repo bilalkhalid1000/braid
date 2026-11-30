@@ -372,6 +372,110 @@ pub async fn open_terminal(path: &str, choice: &str, custom: &str) -> Result<Str
     })
 }
 
+/// `gh <args>` run in `dir`, returning stdout.
+///
+/// GitHub's own CLI rather than its API, for the reason writes go through the
+/// user's own git: sign-in, tokens and enterprise hosts are already set up
+/// there, and gh works out which repository a folder is from its remotes.
+/// Limited to `pr` and `api graphql`, so this is not a general way to run gh
+/// from the page.
+pub async fn gh(dir: &str, args: &[String]) -> Result<String> {
+    run_gh("gh", dir, args).await
+}
+
+/// `gh` with the program named, so tests can stand a script in for gh.
+async fn run_gh(program: &str, dir: &str, args: &[String]) -> Result<String> {
+    let allowed = match args {
+        [first, ..] if first == "pr" => true,
+        [first, second, ..] => first == "api" && second == "graphql",
+        _ => false,
+    };
+    if !allowed {
+        return Err(AppError::App(format!("gh {} is not allowed", args.join(" "))));
+    }
+
+    // Checked first: a missing working directory also fails the spawn with
+    // NotFound, which would otherwise read as gh not being installed.
+    if !tokio::fs::metadata(native_path(dir)).await.is_ok_and(|m| m.is_dir()) {
+        return Err(AppError::App(format!("{dir} no longer exists")));
+    }
+
+    exec_gh(program, Some(dir), args).await
+}
+
+/// Run gh and return stdout, in `dir` when one is given.
+async fn exec_gh(program: &str, dir: Option<&str>, args: &[String]) -> Result<String> {
+    let mut cmd = system_command(program);
+    if let Some(dir) = dir {
+        cmd.current_dir(native_path(dir));
+    }
+    cmd.args(args)
+        // Never wait on a prompt nobody can see.
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null());
+
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000);
+
+    let out = cmd.output().await.map_err(|e| {
+        AppError::App(if e.kind() == std::io::ErrorKind::NotFound {
+            "The GitHub CLI (gh) is not installed. Install it and run `gh auth login`.".into()
+        } else {
+            format!("Could not run gh: {e}")
+        })
+    })?;
+
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(AppError::App(if stderr.is_empty() {
+            format!("gh exited with code {}", out.status.code().unwrap_or(-1))
+        } else {
+            stderr
+        }));
+    }
+
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Whether gh is there and signed in, for the pull request screen to say so
+/// rather than fail once per repository.
+#[derive(serde::Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct GhStatus {
+    /// "2.106.0", or none when gh is not installed.
+    pub version: Option<String>,
+    /// `gh auth status --json hosts`: every host and the accounts on it. Holds
+    /// no token; gh leaves those out unless asked.
+    pub hosts: Option<serde_json::Value>,
+    /// Why the sign-in state could not be read, when gh is there.
+    pub problem: Option<String>,
+}
+
+pub async fn gh_status() -> GhStatus {
+    gh_status_with("gh").await
+}
+
+async fn gh_status_with(program: &str) -> GhStatus {
+    let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+
+    let version = match exec_gh(program, None, &args(&["--version"])).await {
+        // "gh version 2.106.0 (2026-11-25)" -> "2.106.0"
+        Ok(text) => text.split_whitespace().nth(2).unwrap_or("unknown").to_string(),
+        Err(_) => return GhStatus::default(),
+    };
+
+    // Exits zero whatever the sign-in state when asked for JSON. A gh too old
+    // to know --json is the failure this is most likely to meet.
+    match exec_gh(program, None, &args(&["auth", "status", "--json", "hosts"])).await {
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(json) => GhStatus { version: Some(version), hosts: json.get("hosts").cloned(), problem: None },
+            Err(e) => GhStatus { version: Some(version), hosts: None, problem: Some(format!("unreadable answer: {e}")) },
+        },
+        Err(e) => GhStatus { version: Some(version), hosts: None, problem: Some(e.to_string()) },
+    }
+}
+
 async fn spawn(program: &str, args: &[String], cwd: &str) -> Result<()> {
     system_command(program)
         .args(args)
@@ -1184,5 +1288,144 @@ mod editor_tests {
         for id in ["vim", "neovim"] {
             assert!(!editor_launchers(id, &["C:/Program Files".into()]).is_empty(), "{id}");
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod gh_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A stand-in for gh that reports what it was given: its arguments, its
+    /// folder, the prompt switch, and whether stdin is closed.
+    fn fake_gh(dir: &std::path::Path, body: &str) -> String {
+        let path = dir.join("gh");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path.to_string_lossy().into_owned()
+    }
+
+    fn temp() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "braid-gh-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[tokio::test]
+    async fn runs_gh_pr_in_the_folder_without_prompts() {
+        let dir = temp();
+        let gh = fake_gh(
+            &dir,
+            r#"read -r line; echo "args=$*|cwd=$(pwd)|prompt=$GH_PROMPT_DISABLED|stdin=${line:-closed}""#,
+        );
+
+        let out = run_gh(&gh, dir.to_str().unwrap(), &args(&["pr", "merge", "12", "--squash"])).await.unwrap();
+
+        let cwd = std::fs::canonicalize(&dir).unwrap();
+        assert_eq!(
+            out.trim(),
+            format!("args=pr merge 12 --squash|cwd={}|prompt=1|stdin=closed", cwd.display())
+        );
+    }
+
+    #[tokio::test]
+    async fn only_pull_requests_and_graphql_reads_get_through() {
+        let dir = temp();
+        let gh = fake_gh(&dir, "echo ran");
+        let at = dir.to_str().unwrap();
+
+        assert_eq!(run_gh(&gh, at, &args(&["api", "graphql", "-f", "query=x"])).await.unwrap().trim(), "ran");
+        for refused in [&["repo", "delete", "x"][..], &["api", "-X", "DELETE", "repos/x"], &["auth", "token"], &[]] {
+            let err = run_gh(&gh, at, &args(refused)).await.unwrap_err();
+            assert!(err.to_string().ends_with("is not allowed"), "{refused:?}: {err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn status_says_when_gh_is_missing() {
+        let status = gh_status_with("/nonexistent/gh").await;
+        assert!(status.version.is_none() && status.hosts.is_none() && status.problem.is_none());
+    }
+
+    #[tokio::test]
+    async fn status_reads_the_version_and_every_account() {
+        let dir = temp();
+        let gh = fake_gh(
+            &dir,
+            r#"case "$*" in
+  --version) echo "gh version 2.106.0 (2026-11-25)" ;;
+  "auth status --json hosts") echo '{"hosts":{"github.com":[{"state":"success","active":true,"login":"sana"}]}}' ;;
+esac"#,
+        );
+
+        let status = gh_status_with(&gh).await;
+
+        assert_eq!(status.version.as_deref(), Some("2.106.0"));
+        assert_eq!(status.hosts.unwrap()["github.com"][0]["login"], "sana");
+        assert!(status.problem.is_none());
+    }
+
+    #[tokio::test]
+    async fn status_from_a_gh_too_old_for_json_still_has_its_version() {
+        let dir = temp();
+        let gh = fake_gh(
+            &dir,
+            r#"[ "$1" = --version ] && { echo "gh version 2.20.0 (2022-11-07)"; exit 0; }
+echo "unknown flag: --json" >&2; exit 1"#,
+        );
+
+        let status = gh_status_with(&gh).await;
+
+        assert_eq!(status.version.as_deref(), Some("2.20.0"));
+        assert!(status.hosts.is_none());
+        assert_eq!(status.problem.as_deref(), Some("unknown flag: --json"));
+    }
+
+    #[tokio::test]
+    async fn a_failure_carries_ghs_own_message() {
+        let dir = temp();
+        let gh = fake_gh(&dir, "echo 'GraphQL: Pull request is not mergeable' >&2; exit 1");
+
+        let err = run_gh(&gh, dir.to_str().unwrap(), &args(&["pr", "merge", "1"])).await.unwrap_err();
+
+        assert_eq!(err.to_string(), "GraphQL: Pull request is not mergeable");
+    }
+
+    #[tokio::test]
+    async fn a_silent_failure_still_says_something() {
+        let dir = temp();
+        let gh = fake_gh(&dir, "exit 4");
+
+        let err = run_gh(&gh, dir.to_str().unwrap(), &args(&["pr", "list"])).await.unwrap_err();
+
+        assert_eq!(err.to_string(), "gh exited with code 4");
+    }
+
+    #[tokio::test]
+    async fn a_missing_gh_says_how_to_get_it() {
+        let dir = temp();
+
+        let err = run_gh("/nonexistent/gh", dir.to_str().unwrap(), &args(&["pr", "list"])).await.unwrap_err();
+
+        assert!(err.to_string().contains("not installed"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_has_gone_is_not_mistaken_for_a_missing_gh() {
+        let dir = temp();
+        let gh = fake_gh(&dir, "echo should-not-run");
+        let gone = dir.join("deleted-repo");
+
+        let err = run_gh(&gh, gone.to_str().unwrap(), &args(&["pr", "list"])).await.unwrap_err();
+
+        assert!(err.to_string().ends_with("no longer exists"), "{err}");
     }
 }

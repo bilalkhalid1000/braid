@@ -22,6 +22,7 @@ export type CommandScope =
   | "menu"
   | "blame"
   | "library"
+  | "pulls"
   | "search";
 
 /** commandId to every way it can be triggered. An empty list means unbound. */
@@ -57,6 +58,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "repo.create", label: "Create repository", category: "Repository", scope: "global", binding: ["Mod+N"] },
   { id: "repo.clone", label: "Clone a repository", category: "Repository", scope: "global", binding: ["Mod+Shift+O"] },
   { id: "repo.library", label: "All repositories", category: "Repository", scope: "global", binding: ["Mod+Shift+R"] },
+  { id: "repo.pullRequests", label: "Open pull requests in every repository", category: "Repository", scope: "global", binding: ["Mod+Shift+U"] },
   { id: "repo.rename", label: "Rename this repository", category: "Repository", scope: "global", binding: ["F2"], needsRepo: true },
   { id: "repo.close", label: "Close this tab", category: "Repository", scope: "global", binding: ["Mod+W"] },
   { id: "repo.explorer", label: "Open in file manager", category: "Repository", scope: "global", binding: ["Mod+E"], needsRepo: true },
@@ -137,6 +139,16 @@ export const COMMANDS: CommandDef[] = [
   { id: "library.open", label: "Open the selected repository", category: "Repositories", scope: "library", binding: ["Enter"], short: "open" },
   { id: "library.edit", label: "Edit the selected repository", category: "Repositories", scope: "library", binding: ["E"], short: "edit" },
   { id: "library.remove", label: "Remove the selected repository", category: "Repositories", scope: "library", binding: ["D"], short: "remove" },
+
+  // --- Pull requests, live only while that list is the tab in front ---
+  { id: "pulls.next", label: "Next pull request", category: "Pull Requests", scope: "pulls", binding: ["J", "ArrowDown"] },
+  { id: "pulls.previous", label: "Previous pull request", category: "Pull Requests", scope: "pulls", binding: ["K", "ArrowUp"] },
+  { id: "pulls.open", label: "Open the selected pull request on GitHub", category: "Pull Requests", scope: "pulls", binding: ["Enter"], short: "open" },
+  { id: "pulls.checkout", label: "Check out the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["Space"], short: "check out" },
+  { id: "pulls.merge", label: "Merge the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["M"], short: "merge" },
+  { id: "pulls.approve", label: "Approve the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["A"], short: "approve" },
+  { id: "pulls.draft", label: "Mark the selected pull request ready, or back to draft", category: "Pull Requests", scope: "pulls", binding: ["W"], short: "ready / draft" },
+  { id: "pulls.close", label: "Close the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["X"], short: "close" },
 
   // --- Git, lazygit-style single letters ---
   { id: "git.fetch", label: "Fetch", category: "Git", scope: "global", binding: ["F"], needsRepo: true },

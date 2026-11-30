@@ -432,6 +432,28 @@ export interface Session {
   active: string | null;
 }
 
+/** What `gh_status` reports. See `ghSetup` for what it means. */
+export interface GhStatus {
+  /** "2.106.0", or null when gh is not installed. */
+  version: string | null;
+  /** Host name to the accounts gh holds for it. */
+  hosts: Record<string, GhAccount[]> | null;
+  /** Why the sign-in state could not be read. */
+  problem: string | null;
+}
+
+export interface GhAccount {
+  host: string;
+  login: string;
+  active: boolean;
+  /** "success", or what went wrong: "error", "timeout". */
+  state: string;
+  error?: string;
+  /** Comma-separated; empty for a fine-grained token. */
+  scopes?: string;
+  tokenSource?: string;
+}
+
 export interface RepoInfo {
   id: string;
   name: string;
@@ -623,6 +645,10 @@ export const api = {
   skipOperation: (id: string) => invoke<string>("skip_operation", { id }),
 
   openInFileManager: (id: string) => invoke<string>("open_in_file_manager", { id }),
+  /** `gh <args>` in a repository folder, open or not. Only `pr` and
+   *  `api graphql` are let through. */
+  gh: (dir: string, args: string[]) => invoke<string>("gh", { dir, args }),
+  ghStatus: () => invoke<GhStatus>("gh_status"),
   openInTerminal: (id: string, terminal: string, command: string) =>
     invoke<string>("open_in_terminal", { id, terminal, command }),
   /** What this platform can offer in the terminal picker. Asked of the

@@ -126,6 +126,8 @@ pub fn run() {
             ipc::continue_operation,
             ipc::skip_operation,
             ipc::open_in_file_manager,
+            ipc::gh,
+            ipc::gh_status,
             ipc::open_in_terminal,
             ipc::terminal_options,
             ipc::open_in_editor,
