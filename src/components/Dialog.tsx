@@ -54,7 +54,7 @@ const FIELD =
 /* The git flow setup form is eight fields tall, so the box scrolls rather than
    running off a short window. */
 const FRAME =
-  "grid w-[400px] max-h-[calc(100vh-64px)] gap-6 overflow-y-auto p-8 bg-chrome " +
+  "grid w-[400px] max-h-[calc(100vh-64px)] gap-6 overflow-y-auto p-8 bg-raised " +
   "border border-border rounded-lg shadow-pop-lg focus:outline-none";
 
 export function Dialog({ spec, onClose }: { spec: DialogSpec; onClose: () => void }) {

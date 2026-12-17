@@ -60,16 +60,16 @@ function isEditing(target: EventTarget | null): boolean {
 
 const FRAME =
   "relative grid grid-cols-[208px_minmax(0,1fr)] w-[min(880px,92vw)] h-[min(640px,88vh)] " +
-  "overflow-hidden bg-chrome border border-border rounded-lg shadow-pop-lg outline-none";
+  "overflow-hidden bg-surface-alt border border-border rounded-lg shadow-pop-lg outline-none";
 
 const NAV =
-  "flex flex-col gap-1 px-4 pt-8 pb-4 bg-chrome-alt border-r border-r-border";
+  "flex flex-col gap-1 px-4 pt-8 pb-4 bg-chrome border-r border-r-border-soft";
 
 const TITLE = "mt-0 mr-0 mb-5 ml-3 text-lead font-semibold tracking-[-0.01em]";
 
 const TAB =
-  "flex items-center gap-4 px-3 py-[7px] bg-transparent border-0 border-l-2 " +
-  "rounded-r-sm text-left cursor-pointer";
+  "flex items-center gap-4 px-3 py-[7px] border-0 " +
+  "rounded-sm text-left cursor-pointer";
 
 const NAV_HINT =
   "mt-auto text-micro leading-[2] text-text-faint [&_kbd]:mx-px";
@@ -82,16 +82,16 @@ const NOTE = "mt-6 mb-0 text-small leading-[1.55] text-text-dim";
 const NOTE_TIGHT = "mt-0 mb-6 text-small leading-[1.55] text-text-dim";
 
 const WARNING =
-  "mt-0 mb-6 px-4 py-3 bg-modified-bg border-l-[3px] border-l-modified rounded-sm " +
+  "mt-0 mb-6 px-4 py-3 bg-modified-bg rounded-sm " +
   "text-small leading-[1.5]";
 
 const GROUP_HEADING =
-  "mt-0 mb-3 ml-1 uppercase tracking-[0.09em] text-micro font-semibold text-text-dim";
+  "mt-0 mb-3 ml-1 text-small font-semibold text-text-dim";
 
 /* `group` so a row can reveal its own reset link on hover or focus. */
 const ROW =
   "group grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 px-6 py-[5px] " +
-  "[&:hover_.hover-only]:opacity-100 [&:focus-within_.hover-only]:opacity-100";
+  "[&_.hover-only]:w-auto";
 
 const LABEL =
   "flex items-center gap-3 overflow-hidden text-ellipsis whitespace-nowrap";
@@ -105,7 +105,7 @@ const KEY =
   "rounded-sm cursor-pointer hover:border-border";
 
 const RECORDING =
-  "px-3 py-[2px] bg-accent-soft border-accent text-small text-accent whitespace-nowrap";
+  "px-3 py-[2px] bg-accent-soft! border-accent! text-small text-accent whitespace-nowrap";
 
 const REMOVE =
   "ml-px px-[2px] bg-transparent border-0 text-body leading-none text-text-faint " +
@@ -330,8 +330,8 @@ export function SettingsDialog({
               key={item.id}
               className={`${TAB} ${
                 section === item.id && !searching
-                  ? "bg-select border-l-accent font-semibold text-text"
-                  : "border-l-transparent text-text-dim hover:bg-surface-alt hover:text-text"
+                  ? "bg-select font-medium text-text"
+                  : "bg-transparent text-text-dim hover:bg-chrome-alt hover:text-text"
               }`}
               // One tab stop for the whole list. The digits are the keyboard
               // route between sections, so tabbing through five headings to
@@ -341,7 +341,7 @@ export function SettingsDialog({
               aria-current={section === item.id}
               onClick={() => goToSection(item.id)}
             >
-              <kbd className={section === item.id && !searching ? "bg-accent border-accent text-white" : ""}>
+              <kbd className={section === item.id && !searching ? "bg-accent border-accent text-on-accent" : ""}>
                 {index + 1}
               </kbd>
               <span>{item.label}</span>
@@ -871,7 +871,7 @@ function ShortcutRow({
         ROW,
         rivals.length > 0 && "shadow-[inset_3px_0_0_var(--color-modified)]",
         at
-          ? "bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]"
+          ? "bg-select"
           : "hover:bg-surface-alt",
       ]
         .filter(Boolean)

@@ -41,7 +41,7 @@ const RESUME =
   'mt-6 flex flex-none items-center gap-4 rounded-sm border border-border ' +
   'bg-surface-alt px-4 py-3 text-small text-text-dim'
 
-const FRAME = 'flex min-h-0 flex-1 flex-col bg-surface outline-none'
+const FRAME = 'mx-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface outline-none'
 
 /* Capped and centred: a list of five paths across a 2500px window is a line of
    text with a screen of nothing beside it. */
@@ -49,20 +49,20 @@ const COLUMN = 'mx-auto flex min-h-0 w-full max-w-[880px] flex-1 flex-col px-8 p
 
 const EMPTY = 'mx-auto grid max-w-[44ch] place-content-center justify-items-center gap-3 text-center'
 
-const LIST = 'mt-6 mb-0 min-h-0 flex-1 list-none overflow-y-auto p-0'
+const LIST = '-mx-4 mt-8 mb-0 min-h-0 flex-1 list-none overflow-y-auto p-0'
 
 /* `group` so the row can light its own actions and the name inside it. */
-const ROW = 'group flex items-stretch gap-4 border-b border-b-border-soft hover:bg-surface-alt'
+const ROW = 'group flex items-stretch gap-5 rounded-lg px-4'
 
 /** The lane the app is named for, lit where a tab is open on the repository.
  *  It says the one thing about a row that is not already written across it. */
-const LANE = 'my-3 w-[3px] flex-none rounded-[2px]'
+const LANE = 'my-5 w-[3px] flex-none rounded-[2px]'
 
-const BODY = 'grid min-w-0 flex-1 gap-px py-4 bg-transparent border-0 [font:inherit] ' + 'text-left cursor-pointer'
+const BODY = 'grid min-w-0 flex-1 gap-1 py-5 bg-transparent border-0 [font:inherit] ' + 'text-left cursor-pointer'
 
-const NAME = 'overflow-hidden text-ellipsis whitespace-nowrap font-medium text-text ' + 'group-hover:text-accent'
+const NAME = 'overflow-hidden text-ellipsis whitespace-nowrap font-medium text-text'
 
-const PATH = 'overflow-hidden text-ellipsis whitespace-nowrap font-mono text-micro text-text-faint'
+const PATH = 'overflow-hidden text-ellipsis whitespace-nowrap font-mono text-small text-text-faint'
 
 const ACTION =
   'p-0 bg-transparent border-0 [font:inherit] text-small text-text-faint cursor-pointer ' +
@@ -120,7 +120,7 @@ export function RepoLibrary({
     <div className={FRAME}>
       <div className={COLUMN}>
         <header className="flex flex-none items-baseline gap-4">
-          <h1 className="m-0 text-[17px] font-semibold tracking-[0.01em]">Repositories</h1>
+          <h1 className="m-0 text-display font-semibold tracking-[-0.015em]">Repositories</h1>
           {repos.length > 0 && <span className="font-mono text-small text-text-faint">{repos.length}</span>}
 
           <div className="ml-auto flex gap-3">
@@ -182,7 +182,7 @@ export function RepoLibrary({
                   <li
                     key={repo.path}
                     data-repo={repo.path}
-                    className={[ROW, index === cursor && 'bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]']
+                    className={[ROW, index === cursor && 'bg-select']
                       .filter(Boolean)
                       .join(' ')}
                     onMouseEnter={() => setCursor(index)}

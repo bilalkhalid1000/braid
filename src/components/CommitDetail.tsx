@@ -18,7 +18,7 @@ import { Splitter, usePaneSize } from "./Splitter";
 import { PathLabel } from "./PathLabel";
 import { useTip } from "./Tip";
 
-const ROW_HEIGHT = 22;
+const ROW_HEIGHT = 24;
 
 interface Props {
   repoId: string;
@@ -59,7 +59,7 @@ const FRAME = "grid h-full min-h-0";
 /* Capped at half the pane: a long commit message must not push the file list
    off the bottom of the thing it is describing. */
 const HEAD =
-  "flex min-h-0 max-h-1/2 shrink basis-auto flex-col gap-2 px-6 py-4 " +
+  "flex min-h-0 max-h-1/2 shrink basis-auto flex-col gap-3 px-6 pt-6 pb-5 " +
   "border-b border-b-border-soft";
 
 const SUBJECT = "select-text m-0 flex-none text-lead font-semibold tracking-[-0.01em] leading-[1.35]";
@@ -67,17 +67,16 @@ const META = "m-0 flex flex-none items-center gap-4 text-small text-text-dim";
 const MERGE_CHIP = "px-3 rounded-full bg-accent-soft text-micro text-accent";
 
 const BODY =
-  "select-text min-h-0 flex-1 basis-auto mt-2 mb-0 overflow-y-auto font-mono text-body " +
+  "select-text min-h-0 flex-1 basis-auto mt-2 mb-0 overflow-y-auto text-body " +
   "leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere] text-text-dim";
 
 const SUMMARY =
-  "flex h-12 flex-none items-center gap-6 px-6 bg-surface-alt " +
-  "border-b border-b-border-soft text-small text-text-dim " +
+  "flex h-15 flex-none items-center gap-4 px-6 text-small text-text-dim " +
   "[&_.added]:font-mono [&_.added]:font-semibold [&_.removed]:font-mono [&_.removed]:font-semibold";
 
 /* Absolutely placed: the list is virtualized. */
 const FILE_ROW =
-  "absolute top-0 left-0 flex w-full items-center gap-4 px-6 border-l-2 cursor-default";
+  "absolute top-0 left-0 flex w-full items-center gap-4 px-6 cursor-default";
 
 /* Clipped, so nothing in a path can run under the counts beside it. */
 const FILE_PATH =
@@ -182,9 +181,9 @@ export const CommitDetail = forwardRef<CommitDetailHandle, Props>(function Commi
   return (
     <div
       className={`${FRAME} transition-opacity duration-100 ${detail.isPlaceholderData ? "opacity-50" : ""}`}
-      style={{ gridTemplateColumns: `${listWidth}px 4px minmax(0, 1fr)` }}
+      style={{ gridTemplateColumns: `${listWidth}px 1px minmax(0, 1fr)` }}
     >
-      <div className="flex min-h-0 flex-col border-r border-r-border">
+      <div className="flex min-h-0 flex-col">
         <header className={HEAD}>
           <h2 className={SUBJECT}>{commit.subject}</h2>
 
@@ -226,11 +225,10 @@ export const CommitDetail = forwardRef<CommitDetailHandle, Props>(function Commi
                   className={[
                     FILE_ROW,
                     file.path === selected
-                      ? "bg-select border-l-accent"
-                      : "border-l-transparent hover:bg-surface-alt",
-                    file.path === selected &&
-                      focused &&
-                      "shadow-[inset_0_0_0_1px_var(--color-accent)]",
+                      ? focused
+                        ? "bg-select"
+                        : "bg-chrome-alt"
+                      : "hover:bg-surface-alt",
                   ]
                     .filter(Boolean)
                     .join(" ")}
@@ -263,7 +261,10 @@ export const CommitDetail = forwardRef<CommitDetailHandle, Props>(function Commi
 
       <div className="min-w-0 min-h-0">
         <DiffView
-          diff={diff.data}
+          // Only while something is selected. keepPreviousData holds the last
+          // diff even once the query is off, which left one commit's diff
+          // beside another commit's files.
+          diff={selected ? diff.data : undefined}
           loading={diff.isFetching}
           emptyMessage="Select a file to see what changed"
         />

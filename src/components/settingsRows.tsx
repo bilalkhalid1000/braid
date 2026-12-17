@@ -65,8 +65,8 @@ export function useSettingsCursor() {
 const CARD =
   "divide-y divide-border-soft overflow-hidden rounded-lg border border-border-soft bg-surface";
 const ROW = "flex items-center gap-12 px-7 py-6";
-/* The app's cursor mark: an inset accent outline, as in the sidebar. */
-const ROW_AT = "bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]";
+/* The selection's fill, as in every other list. */
+const ROW_AT = "bg-select";
 
 export function SettingsRows({ rows }: { rows: Row[] }) {
   const cursor = useSettingsCursor();
@@ -174,7 +174,7 @@ function SettingRow({
 /* --- builders ---------------------------------------------------------- */
 
 const FIELD =
-  "rounded-sm border border-border bg-surface px-3 py-1 text-body " +
+  "rounded-sm border border-border bg-surface px-4 py-[3px] text-body " +
   "focus-visible:outline-2 focus-visible:outline-accent";
 
 /* Still a native checkbox, so it keeps its label, focus and announcement --

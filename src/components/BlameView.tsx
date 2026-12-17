@@ -19,12 +19,12 @@ const NEWLINE = "\n";
 const FRAME = "flex h-full min-h-0 flex-col bg-surface";
 
 const HEADER =
-  "flex flex-none items-center gap-4 px-4 py-3 bg-chrome border-b border-b-border";
+  "flex flex-none items-center gap-4 px-6 py-3 border-b border-b-border-soft";
 
 const SUBTLE = "font-mono text-micro text-text-dim";
 
 const FOCUS =
-  "flex flex-none items-baseline gap-6 px-4 py-3 bg-surface-alt " +
+  "flex flex-none items-baseline gap-6 px-6 py-3 bg-surface-alt " +
   "border-b border-b-border-soft text-small";
 
 const FOCUS_SUMMARY = "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";

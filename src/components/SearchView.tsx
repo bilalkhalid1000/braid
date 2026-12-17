@@ -6,7 +6,7 @@ import { api, type SearchKind } from "../lib/api";
 import { useCommands } from "../lib/useCommands";
 import { MIN_QUERY, SETTLE_MS, searchable } from "../lib/search";
 
-const ROW_HEIGHT = 22;
+const ROW_HEIGHT = 24;
 
 const KINDS: { id: SearchKind; label: string; hint: string }[] = [
   { id: "commits", label: "Commits", hint: "message or author" },
@@ -44,7 +44,7 @@ const BOX =
   "min-w-0 flex-1 px-4 py-3 bg-surface border border-border rounded-sm " +
   "font-mono text-body text-text focus:border-accent focus:outline-none";
 
-const KIND = "px-6 py-3 bg-transparent border-0 cursor-pointer";
+const KIND = "px-5 py-[3px] border-0 rounded-[4px] text-body cursor-pointer";
 
 const STATUS =
   "flex flex-none items-center gap-3 px-6 py-3 border-b border-b-border-soft " +
@@ -144,7 +144,7 @@ export function SearchView({ repoId, keyboardActive, onClose, onCommit, onFile }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
-      <header className="flex flex-none items-center gap-6 bg-chrome p-4 border-b border-b-border">
+      <header className="flex flex-none items-center gap-6 px-6 py-4 border-b border-b-border-soft">
         <input
           className={BOX}
           data-filter="search"
@@ -169,14 +169,14 @@ export function SearchView({ repoId, keyboardActive, onClose, onCommit, onFile }
           }}
         />
 
-        <div className="flex flex-none overflow-hidden rounded-sm border border-border">
+        <div className="flex flex-none gap-1 rounded-sm bg-chrome-alt p-[3px]">
           {KINDS.map((option) => (
             <button
               key={option.id}
               className={`${KIND} ${
                 kind === option.id
-                  ? "bg-accent text-white"
-                  : "text-text-dim hover:bg-surface-alt hover:text-text"
+                  ? "bg-surface font-medium text-text shadow-[0_0_0_1px_var(--color-border)]"
+                  : "bg-transparent text-text-dim hover:text-text"
               }`}
               onClick={() => setKind(option.id)}
             >
@@ -224,7 +224,7 @@ export function SearchView({ repoId, keyboardActive, onClose, onCommit, onFile }
               <div
                 key={row.key}
                 className={`${ROW} ${
-                  item.index === cursor ? "bg-select shadow-[inset_0_0_0_1px_var(--color-accent)]" : ""
+                  item.index === cursor ? "bg-select" : ""
                 }`}
                 style={{ height: item.size, top: item.start }}
                 onMouseEnter={() => setCursor(item.index)}

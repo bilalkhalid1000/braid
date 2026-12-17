@@ -121,7 +121,7 @@ interface Row {
 const TRACKING = "ml-auto flex flex-none gap-2 font-mono text-micro";
 
 const FILTER =
-  "sticky top-0 z-[1] px-4 py-3 bg-chrome border-b border-b-border-soft";
+  "sticky top-0 z-[1] pl-4 pr-1 pt-1 pb-4 bg-chrome";
 
 /* Every key in the sidebar sits in this column and nothing else does, so a
    digit here is always a key and a number on the right is always a count. */
@@ -130,27 +130,27 @@ const RAIL = "flex w-[21px] flex-none justify-center";
 const SECTION_KEY = "h-[15px] min-w-[15px] px-[3px]";
 
 const HEADER =
-  "flex min-w-0 flex-1 items-center gap-3 pt-3 pr-2 pb-2 pl-0 bg-transparent border-0 " +
-  "uppercase tracking-[0.09em] text-micro font-semibold text-text-dim text-left cursor-pointer " +
+  "flex h-row min-w-0 flex-1 items-center gap-3 p-0 bg-transparent border-0 " +
+  "text-small font-semibold text-text-dim text-left cursor-pointer " +
   "hover:text-text";
 
 /* A nested section is a remote's name, not a heading: it reads as the thing it
    names rather than as a category. */
 const NESTED_HEADER =
-  "flex min-w-0 flex-1 items-center gap-3 pt-3 pr-2 pb-2 pl-6 bg-transparent border-0 " +
+  "flex h-row min-w-0 flex-1 items-center gap-3 py-0 pr-2 pl-6 bg-transparent border-0 " +
   "font-mono text-small text-text-dim text-left cursor-pointer";
 
 const COUNT = "pl-3 font-mono text-micro font-normal tracking-normal text-text-faint";
 
 const ITEM =
-  "flex h-row items-center gap-3 pl-2 pr-4 border-l-2 text-text cursor-default";
+  "group ml-3 flex h-row items-center gap-3 pr-4 rounded-sm text-text cursor-default";
 
 const FOLDER =
-  "flex h-row w-full items-center gap-3 pl-2 pr-4 bg-transparent border-0 border-l-2 " +
-  "border-l-transparent [font-family:inherit] text-body text-text-dim text-left " +
-  "cursor-default hover:bg-surface-alt hover:text-text";
+  "ml-3 flex h-row w-[calc(100%-6px)] items-center gap-3 p-0 pr-4 bg-transparent border-0 rounded-sm " +
+  "[font-family:inherit] text-body text-text-dim text-left " +
+  "cursor-default hover:bg-chrome-alt hover:text-text";
 
-const CURSOR = "bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]";
+const CURSOR = "bg-chrome-alt! shadow-[inset_0_0_0_1px_var(--color-accent)]";
 
 const ITEM_LABEL =
   "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-small";
@@ -158,13 +158,13 @@ const ITEM_LABEL_SANS =
   "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-body";
 
 const BADGE =
-  "ml-auto min-w-[18px] px-[5px] rounded-full bg-accent text-center font-mono " +
-  "text-micro leading-[15px] text-white";
+  "ml-auto min-w-[18px] px-[5px] rounded-full bg-chrome-alt text-center font-mono " +
+  "text-micro leading-[16px] text-text-dim";
 
 /* Capped: a worktree's state is an aside, and a long one must not push the
    path it belongs to out of the row. */
 const NOTE =
-  "ml-auto max-w-24 flex-none overflow-hidden pl-3 text-ellipsis whitespace-nowrap " +
+  "ml-auto max-w-1/2 flex-none overflow-hidden pl-3 text-ellipsis whitespace-nowrap " +
   "font-mono text-micro text-text-faint";
 
 export function Sidebar({
@@ -444,7 +444,9 @@ export function Sidebar({
         />
       </div>
 
-      <Section title="Workspace" defaultOpen>
+      {/* No heading: two rows that are always here and never fold need
+          nothing above them to say what they are. */}
+      <div>
         <Item
           label="File Status"
           sans
@@ -460,7 +462,7 @@ export function Sidebar({
           number={panelNumber("history")}
           onClick={() => onFocusPanel("history")}
         />
-      </Section>
+      </div>
 
       <Section
         title="Branches"
@@ -487,7 +489,6 @@ export function Sidebar({
             {...rowProps(`branch:${branch.name}`)}
             leading={branch.isHead ? <HeadMark /> : twisty(branchesGrouped)}
             label={label}
-            active={branch.isHead}
             bold={branch.isHead}
             title={
               branch.isHead
@@ -904,10 +905,10 @@ function Section({
     // Space above a top-level section, and none above a nested one: a remote
     // belongs to the Remotes heading above it, and a gap there would read as
     // a section of its own.
-    <div data-focused={focused || undefined} className={nested ? "" : "mt-3"}>
+    <div data-focused={focused || undefined} className={nested ? "" : "mt-5"}>
       <div
         data-row={headerProps?.["data-row"]}
-        className={`group flex items-center pr-4 ${headerProps?.className ?? ""}`}
+        className={`group ml-3 flex items-center rounded-sm pr-4 ${headerProps?.className ?? ""}`}
         onContextMenu={
           onContextMenu &&
           ((e: MouseEvent) => {
@@ -923,7 +924,7 @@ function Section({
           {number !== undefined && (
             <kbd
               className={`${SECTION_KEY} ${
-                focused ? "key-live bg-accent border-accent text-white" : ""
+                focused ? "key-live bg-accent border-accent text-on-accent" : ""
               }`}
             >
               {number}
@@ -960,7 +961,7 @@ function Section({
  *  the rows it stands in for, rather than floating at its own indent. */
 function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-row items-center gap-3 pl-2 pr-4">
+    <div className="ml-3 flex h-row items-center gap-3 pr-4">
       <span className={RAIL} />
       <span className="text-small text-text-faint">{children}</span>
     </div>
@@ -979,8 +980,8 @@ function HeadMark() {
           cx="7"
           cy="7"
           r="3.5"
-          fill="var(--color-surface)"
-          stroke="var(--color-accent)"
+          fill="var(--surface)"
+          stroke="var(--head)"
           strokeWidth="1.75"
         />
       </svg>
@@ -1038,7 +1039,7 @@ function Item({
       {...tip(head ?? label, undefined, note || undefined)}
       className={[
         className ?? ITEM,
-        active ? "bg-select border-l-accent" : "border-l-transparent hover:bg-surface-alt",
+        active ? "bg-select font-medium" : "hover:bg-chrome-alt",
         bold ? "font-semibold" : "",
         nested ? "pl-8" : "",
       ]

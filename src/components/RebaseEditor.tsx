@@ -21,11 +21,11 @@ const ACTIONS: { action: RebaseAction; key: string; label: string; note: string 
   { action: "drop", key: "d", label: "drop", note: "leave it out" },
 ];
 
-const SCRIM = "fixed inset-0 z-30 flex items-center justify-center bg-black/40";
+const SCRIM = "fixed inset-0 z-30 flex items-center justify-center bg-[rgb(10_14_20/42%)]";
 
 const FRAME =
   "grid w-[720px] max-h-[calc(100vh-64px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-5 " +
-  "overflow-hidden p-8 bg-chrome border border-border rounded-lg shadow-pop-lg focus:outline-none";
+  "overflow-hidden p-8 bg-raised border border-border rounded-lg shadow-pop-lg focus:outline-none";
 
 const ROW =
   "grid grid-cols-[92px_74px_minmax(0,1fr)] items-start gap-4 px-3 py-2 " +

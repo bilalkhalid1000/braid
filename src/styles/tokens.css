@@ -23,13 +23,13 @@
 @theme {
   /* Neutral ramp, light to dark */
   --color-n0: #ffffff;
-  --color-n1: #f7f8fa;
-  --color-n2: #edeff3;
-  --color-n3: #e2e6ec;
-  --color-n4: #ccd2dc;
-  --color-n5: #98a1b0;
-  --color-n6: #5a6473;
-  --color-n7: #191d25;
+  --color-n1: #f6f7f9;
+  --color-n2: #eef0f4;
+  --color-n3: #e4e7ed;
+  --color-n4: #d3d8e0;
+  --color-n5: #626c7c;
+  --color-n6: #515b6a;
+  --color-n7: #171a21;
 
   --color-surface: var(--color-n0);
   --color-surface-alt: var(--color-n1);
@@ -41,9 +41,22 @@
   --color-text-dim: var(--color-n6);
   --color-text: var(--color-n7);
 
-  --color-accent: #1f6feb;
-  --color-accent-soft: #dbe7ff;
-  --color-select: #e4edfd;
+  /* Anything that floats over the window: menus, dialogs, tips, toasts. In
+     light it is the sheet's white and the shadow does the lifting; in dark a
+     shadow is invisible, so the surface itself has to be the lighter one. */
+  --color-raised: var(--color-n0);
+
+  /* The two strokes of the app's own mark, each with one job. Blue is what you
+     are acting on: the selection, a primary button, a link. Magenta is where
+     you are: HEAD, wherever it is drawn. They were one colour once, and the
+     checked-out commit and the selected one could not be told apart. */
+  --color-accent: #1f5ad6;
+  --color-accent-soft: #e0e9ff;
+  --color-select: #dfe8fd;
+  --color-head: #b3247c;
+  --color-head-soft: #fbe4f1;
+  /* Text on a filled accent, head, added or removed. */
+  --color-on-accent: #ffffff;
 
   --color-added: #147a35;
   --color-added-bg: #e7f6ec;
@@ -61,9 +74,9 @@
 
   /* Type scale. Small on purpose: this is a dense instrument, and every extra
      point costs a row of history somebody wanted to see. */
-  --text-micro: 10px;
-  --text-small: 11px;
-  --text-body: 12px;
+  --text-micro: 11px;
+  --text-small: 12px;
+  --text-body: 12.5px;
   --text-ui: 13px;
   --text-lead: 15px;
   --text-display: 22px;
@@ -76,11 +89,11 @@
      land exactly on Tailwind's numbers, so nothing has to be re-measured. */
   --spacing: 2px;
 
-  --radius-sm: 3px;
-  --radius-lg: 5px;
+  --radius-sm: 5px;
+  --radius-lg: 9px;
 
-  --shadow-pop: 0 6px 20px rgb(16 22 34 / 14%);
-  --shadow-pop-lg: 0 14px 40px rgb(16 22 34 / 20%);
+  --shadow-pop: 0 1px 2px rgb(16 22 34 / 8%), 0 8px 24px rgb(16 22 34 / 12%);
+  --shadow-pop-lg: 0 2px 6px rgb(16 22 34 / 8%), 0 20px 56px rgb(16 22 34 / 22%);
 
   /* The banner's entrance. It used to borrow the tooltip's keyframes, which
      start at translate(-50%, -3px) because a tooltip is centred on its anchor
@@ -169,37 +182,46 @@
 
   /* Row heights. A list row is a fixed height everywhere because the
      virtualizers measure in whole rows. */
-  --height-row: 22px;
-  --height-row-lg: 26px;
+  --height-row: 24px;
+  --height-row-lg: 28px;
 }
 
 /* Dark swaps the ramp and the few colours that are not derived from it. Every
    utility already points at these variables, so nothing below needs restating
    and no element needs a second class. */
 :root[data-theme="dark"] {
-  --color-n0: #12151a;
-  --color-n1: #171b21;
-  --color-n2: #1e222a;
-  --color-n3: #262c35;
-  --color-n4: #39404c;
-  --color-n5: #6b7583;
-  --color-n6: #98a2b1;
-  --color-n7: #e0e5ed;
+  /* The sheet is lighter than the chrome around it, the way the light theme's
+     white sheet is lighter than its grey. Both stay close to black and keep
+     some blue in them: a mid grey takes the strength out of every colour drawn
+     on it, which is what made the window look washed out. */
+  --color-n0: #0e121a;
+  --color-n1: #141923;
+  --color-n2: #07090e;
+  --color-n3: #1c2330;
+  --color-n4: #2d3647;
+  --color-n5: #929db0;
+  --color-n6: #a9b3c3;
+  --color-n7: #eaeef6;
 
-  --color-accent: #58a6ff;
-  --color-accent-soft: #14304f;
-  --color-select: #1a2f4a;
+  --color-raised: #171d29;
 
-  --color-added: #4fc76a;
-  --color-added-bg: #10261a;
-  --color-removed: #f26a63;
-  --color-removed-bg: #2c1517;
-  --color-added-mark: #1f4d30;
-  --color-removed-mark: #5a2528;
-  --color-modified: #d5a03a;
-  --color-modified-bg: #2a2314;
-  --color-conflict: #f26a63;
-  --color-hunk-bg: #1b212b;
+  --color-accent: #7aaeff;
+  --color-accent-soft: #16376b;
+  --color-select: #163363;
+  --color-head: #ff85c0;
+  --color-head-soft: #471a37;
+  --color-on-accent: #07101f;
+
+  --color-added: #5fd07a;
+  --color-added-bg: #0b2c1a;
+  --color-removed: #ff7f78;
+  --color-removed-bg: #3a141b;
+  --color-added-mark: #15603a;
+  --color-removed-mark: #7c2631;
+  --color-modified: #e0ac48;
+  --color-modified-bg: #33260a;
+  --color-conflict: #ff7f78;
+  --color-hunk-bg: #121a28;
 
   --shadow-pop: 0 6px 20px rgb(0 0 0 / 40%);
   --shadow-pop-lg: 0 14px 40px rgb(0 0 0 / 55%);
@@ -239,6 +261,8 @@
   --accent: var(--color-accent);
   --accent-soft: var(--color-accent-soft);
   --select: var(--color-select);
+  --head: var(--color-head);
+  --on-accent: var(--color-on-accent);
 
   --added: var(--color-added);
   --added-bg: var(--color-added-bg);

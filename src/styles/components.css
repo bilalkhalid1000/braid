@@ -34,6 +34,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
   color: inherit;
@@ -60,6 +61,81 @@ textarea {
   outline-offset: -2px;
 }
 
+/* Thin, and only as dark as it needs to be to be found. The browser's own bar
+   is the heaviest thing on a screen that has five panes scrolling. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-faint);
+}
+
+/* Boxes and menus drawn to match the buttons beside them. Still the native
+   controls, so labels, focus and the keyboard are the browser's. A switch is a
+   checkbox too and says appearance-none for itself, as a utility. */
+input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  display: inline-grid;
+  place-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--n5);
+  border-radius: 4px;
+}
+
+input[type="checkbox"]:hover {
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type="checkbox"]:not([class*="appearance-none"]):checked::before {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border: solid var(--on-accent);
+  border-width: 0 0 2px 2px;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+input[type="checkbox"]:focus-visible {
+  outline-offset: 1px;
+}
+
+select {
+  appearance: none;
+  padding-right: 22px !important;
+  /* A chevron from two gradients, so it takes the text colour of the theme
+     without an image per theme. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--text-dim) 50%);
+  background-position:
+    right 12px center,
+    right 8px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+option {
+  background: var(--color-raised);
+  color: var(--text);
+}
+
 .mono {
   font-family: var(--mono);
 }
@@ -67,8 +143,8 @@ textarea {
 /* One key cap, used wherever a key appears: the sidebar rail, tooltips, menus,
    the palette, the settings list. A key has to look identical everywhere or it
    stops reading as a key and starts reading as a number or a chip.
-   The heavier bottom edge is the one flourish — it is what separates a key from
-   the badges and ref chips it sits near. */
+   Squared and outlined, which is what separates a key from the filled round
+   badges and chips it sits near. */
 kbd {
   display: inline-flex;
   align-items: center;
@@ -76,10 +152,9 @@ kbd {
   min-width: 17px;
   height: 16px;
   padding: 0 4px;
-  background: var(--surface);
+  background: transparent;
   border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: 3px;
+  border-radius: 4px;
   color: var(--text-dim);
   font-family: var(--mono);
   font-size: var(--fs-micro);
@@ -93,7 +168,7 @@ kbd {
 kbd.key-live {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 /* A column, deliberately not a grid with a fixed row template. Half of this
@@ -161,20 +236,40 @@ kbd.key-live {
 .pane-hint {
   flex: none;
   margin: 0;
-  padding: var(--s3) var(--s4);
-  background: var(--chrome);
-  border-top: 1px solid var(--border-soft);
+  padding: 0 var(--s5);
   color: var(--text-faint);
   font-size: var(--fs-micro);
-  line-height: 1.8;
+  line-height: 28px;
+  /* One line, whatever the width. What does not fit wraps out of sight whole
+     rather than being cut through the middle of a key. */
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  height: 28px;
+  overflow: hidden;
 }
 
-.pane-hint kbd {
-  margin-right: var(--s1);
+.pane-hint > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
 }
 
+/* Out of the way until wanted, and out of the layout too: an action nobody can
+   see must not be what truncates the name beside it. Zero width rather than
+   display: none, so the keyboard can still reach it. */
 .hover-only {
+  width: 0;
+  padding: 0;
+  overflow: hidden;
   opacity: 0;
+}
+
+.group:hover .hover-only,
+.group:focus-within .hover-only,
+.hover-only:focus-visible {
+  width: auto;
+  opacity: 1;
 }
 
 /* Counts sit hard right, opposite the key rail. */
@@ -223,9 +318,16 @@ kbd.key-live {
   margin-left: auto;
   background: none;
   border: none;
+  border-radius: var(--radius);
   color: var(--accent);
   font-size: var(--fs-small);
+  white-space: nowrap;
   cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .link-button:disabled {
@@ -249,37 +351,58 @@ kbd.key-live {
   width: 100%;
 }
 
+/* A tinted tile rather than a bare letter: the list is scanned by colour first
+   and read second, and a letter alone is too little colour to scan. */
 .badge {
-  width: 13px;
+  flex: none;
+  width: 16px;
+  border-radius: 4px;
+  background: var(--chrome-alt);
   font-family: var(--mono);
-  font-weight: 700;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  line-height: 16px;
   text-align: center;
   color: var(--text-dim);
 }
 
 .badge-m {
+  background: var(--modified-bg);
   color: var(--modified);
 }
 
 .badge-a {
+  background: var(--added-bg);
   color: var(--added);
 }
 
 .badge-d {
+  background: var(--removed-bg);
   color: var(--removed);
 }
 
 .badge-r,
 .badge-c {
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .badge-untracked {
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .badge-conflict {
-  color: var(--conflict);
+  background: var(--conflict);
+  color: var(--on-accent);
+}
+
+/* Line counts, wherever they are written. */
+.added {
+  color: var(--added);
+}
+
+.removed {
+  color: var(--removed);
 }
 
 /* --- commit box -------------------------------------------------------- */
@@ -318,45 +441,59 @@ kbd.key-live {
 
 .ref-chip {
   display: inline-block;
+  box-sizing: border-box;
+  height: 18px;
   margin-right: var(--s3);
   padding: 0 var(--s3);
-  border-radius: 999px;
+  border: 1px solid transparent;
+  border-radius: 5px;
   font-family: var(--mono);
   font-size: var(--fs-micro);
-  line-height: 15px;
-  vertical-align: 1px;
+  font-weight: 500;
+  line-height: 16px;
+  vertical-align: middle;
+  /* A long branch name must not take the subject's place; the tip has it in
+     full. */
+  max-width: min(240px, 60%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+/* HEAD is filled in its own colour and is the only chip that is. */
 .ref-head {
-  background: var(--accent);
-  color: #fff;
+  background: var(--head);
+  color: var(--on-accent);
 }
 
+/* A branch wears its lane: `--lane` is set on the chip by the row that draws
+   it, so the name and the line it names are one colour. The text is the lane
+   pulled towards the theme's ink, because a lane colour is chosen to be told
+   apart as a stroke rather than to be read at eleven pixels. */
 .ref-local {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--lane, var(--accent)) 24%, transparent);
+  color: color-mix(in srgb, var(--lane, var(--accent)) 35%, var(--text));
 }
 
 .ref-remote {
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
+  border-color: color-mix(in srgb, var(--lane, var(--border)) 55%, transparent);
   color: var(--text-dim);
 }
 
 .ref-tag {
-  background: var(--added-bg);
-  color: var(--added);
+  background: var(--modified-bg);
+  color: var(--modified);
 }
 
 /* Bisect marks: the two ends and the commits stepped over. */
 .ref-bisect-bad {
   background: var(--removed);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .ref-bisect-good {
   background: var(--added);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .ref-bisect-skip {
@@ -425,11 +562,6 @@ kbd.key-live {
 /* The interpretation leads and git's own words follow, so the actionable
    sentence is read first without hiding what actually happened. */
 
-.btn-small {
-  padding: 2px var(--s4);
-  font-size: var(--fs-small);
-}
-
 /* --- activity log ------------------------------------------------------ */
 
 @keyframes dot-pulse {
@@ -447,28 +579,46 @@ kbd.key-live {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.btn:hover {
-  background: var(--surface-alt);
+/* After the buttons it modifies, or their padding wins over its own. */
+.btn-small {
+  padding: 1px var(--s4);
+  font-size: var(--fs-small);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--chrome-alt);
+}
+
+.btn:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-danger {
   background: var(--removed);
   border-color: var(--removed);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn-primary:disabled {
-  background: var(--border-soft);
-  border-color: var(--border-soft);
+  background: var(--chrome-alt);
+  border-color: var(--chrome-alt);
   color: var(--text-faint);
   cursor: default;
 }
@@ -582,27 +732,27 @@ kbd.key-live {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--s3);
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-family: var(--sans);
+  border-radius: 5px;
   font-size: var(--fs-micro);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  line-height: 15px;
-  text-transform: uppercase;
+  line-height: 18px;
+  text-transform: capitalize;
   white-space: nowrap;
 }
 
 .channel-alpha {
+  background: var(--modified-bg);
   color: var(--modified);
 }
 
 .channel-beta,
 .channel-dev {
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .channel-rc {
+  background: var(--added-bg);
   color: var(--added);
 }
 

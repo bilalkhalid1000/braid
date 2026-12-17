@@ -192,10 +192,10 @@ export function FileStatusView({
   return (
     <div
       className="grid min-h-0 flex-1 basis-auto outline-none"
-      style={{ gridTemplateColumns: `${columnWidth}px 4px minmax(0, 1fr)` }}
+      style={{ gridTemplateColumns: `${columnWidth}px 1px minmax(0, 1fr)` }}
     >
       <div className="flex min-h-0 flex-col [&>*:first-child]:flex-none">
-        <div className="sticky top-0 z-[1] flex-none px-4 py-3 bg-surface-alt border-b border-b-border-soft">
+        <div className="flex h-18 flex-none items-center px-6 [&>*]:flex-1">
           <FilterInput
             value={filter}
             onChange={setFilter}

@@ -20,20 +20,19 @@ interface Props {
  *  palette. */
 const FRAME =
   "grid grid-rows-[auto_minmax(0,1fr)] w-[min(620px,92vw)] max-h-[60vh] overflow-hidden " +
-  "bg-chrome border border-border rounded-lg shadow-pop-lg";
+  "bg-raised border border-border rounded-lg shadow-pop-lg";
 
 const INPUT =
   "p-6 bg-transparent border-0 border-b border-b-border text-lead outline-none";
 
 const ROW =
-  "grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-4 px-4 py-3 " +
+  "grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-4 px-5 py-[7px] " +
   "rounded-sm cursor-default";
 
-/* Uppercased and spaced out: it is a label on the row rather than part of what
-   the row says. */
+/* Faint: it is a label on the row rather than part of what the row says. */
 const CATEGORY =
-  "overflow-hidden text-ellipsis whitespace-nowrap uppercase tracking-[0.06em] " +
-  "text-micro text-text-faint";
+  "overflow-hidden text-ellipsis whitespace-nowrap " +
+  "text-small text-text-faint";
 
 export function CommandPalette({ handlers, onClose, custom }: Props) {
   const { keymap } = useSettings();
@@ -101,7 +100,7 @@ export function CommandPalette({ handlers, onClose, custom }: Props) {
           }}
         />
 
-        <div className="overflow-y-auto p-2" ref={listRef}>
+        <div className="overflow-y-auto p-3" ref={listRef}>
           {matches.map((command, index) => {
             const bindings = keymap[command.id] ?? [];
 

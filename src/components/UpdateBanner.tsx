@@ -11,12 +11,10 @@ interface Props {
 /* One line, not two. Stacked, the note under the title made this as tall as the
    toolbar above it -- more of the window than something being offered should
    take, and across a wide monitor it read as a band of colour with a sentence
-   lost in it. The lane down the left edge replaced a loose dot: same signal,
-   attached to the bar rather than floating beside it, and the motif already
-   used for an open repository in the library. */
+   lost in it. */
 const BANNER =
-  "flex flex-none items-center gap-4 border-b border-b-border border-l-[3px] " +
-  "border-l-accent bg-accent-soft px-6 py-3 animate-drop-in";
+  "mx-4 mb-3 flex flex-none items-center gap-4 rounded-lg bg-accent-soft px-6 py-3 " +
+  "animate-drop-in";
 
 /* Baseline, not centre: the title and the smaller note share a line, and
    centring two different sizes leaves neither of them level. */

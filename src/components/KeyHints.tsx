@@ -62,8 +62,6 @@ export function KeyHints({ scope }: { scope: CommandScope | null }) {
   }
 
   return (
-    <p className="pane-hint">
-      {items.flatMap((item, i) => (i === 0 ? [item] : [" · ", item]))}
-    </p>
+    <p className="pane-hint">{items}</p>
   );
 }

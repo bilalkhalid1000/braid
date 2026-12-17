@@ -6,7 +6,7 @@ import { matchesFilter } from "./FilterInput";
 /* Matches the plain field in a dialog: this one is a box you type into that
    happens to offer suggestions, not a different kind of control. */
 const LIST =
-  "fixed z-40 m-0 max-h-[232px] list-none overflow-y-auto p-2 bg-chrome " +
+  "fixed z-40 m-0 max-h-[232px] list-none overflow-y-auto p-2 bg-raised " +
   "border border-border rounded-lg shadow-pop-lg";
 
 const OPTION =
@@ -201,7 +201,7 @@ export function Combo({
               <li key={option.value}>
                 <button
                   type="button"
-                  className={`${OPTION} ${index === cursor ? "bg-accent text-white" : ""}`}
+                  className={`${OPTION} ${index === cursor ? "bg-accent! text-on-accent!" : ""}`}
                   role="option"
                   aria-selected={index === cursor}
                   tabIndex={-1}

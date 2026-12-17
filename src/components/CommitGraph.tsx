@@ -3,7 +3,7 @@ import { memo } from "react";
 import type { GraphLink, GraphRow } from "../lib/graph";
 import { laneX, linkPath } from "../lib/graphPath";
 
-export const LANE_WIDTH = 13;
+export const LANE_WIDTH = 14;
 const NODE_RADIUS = 3.5;
 
 /** Lane colours.
@@ -41,13 +41,13 @@ export const laneColor = (index: number) => LANE_COLORS[index % LANE_COLORS.leng
    the row's state -- hence the group on the row and the variants here. */
 const CASING =
   "stroke-surface group-hover:stroke-surface-alt " +
-  "group-data-[selected=true]:stroke-select";
+  "group-data-[selected=quiet]:stroke-chrome-alt group-data-[selected=true]:stroke-select";
 
 interface Props {
   row: GraphRow;
   lanes: number;
   height: number;
-  /** Drawn as a filled ring rather than a dot, marking where HEAD sits. */
+  /** Drawn with a ring around the dot, marking where HEAD sits. */
   isHead: boolean;
   /** Not a real commit: a lane carrying on past what is shown. The node is
    *  drawn hollow and faint, the way an ellipsis is written. */
@@ -82,7 +82,7 @@ export const CommitGraph = memo(function CommitGraph({ row, lanes, height, isHea
 
     return (
       <g key={key}>
-        <path className={CASING} d={d} fill="none" strokeWidth={4.5} />
+        <path className={CASING} d={d} fill="none" strokeWidth={5} />
         {/* pathLength normalises every link to one unit, so a stylesheet can
             draw one in from either end without knowing whether it is a
             straight run or a curve. Which lane it belongs to and whether it
@@ -95,7 +95,7 @@ export const CommitGraph = memo(function CommitGraph({ row, lanes, height, isHea
           data-turn={link.from !== link.to || undefined}
           stroke={laneColor(link.color)}
           fill="none"
-          strokeWidth={1.5}
+          strokeWidth={2}
         />
       </g>
     );
@@ -106,7 +106,7 @@ export const CommitGraph = memo(function CommitGraph({ row, lanes, height, isHea
       {ordered(row.up).map((link, i) => draw(link, `u${i}`, 0, middle))}
       {ordered(row.down).map((link, i) => draw(link, `d${i}`, middle, height))}
 
-      {/* The same accent ring the sidebar puts beside the checked-out branch,
+      {/* The same magenta ring the sidebar puts beside the checked-out branch,
           so HEAD reads as the same mark in both places. A ring rather than a
           bigger dot: a slightly larger dot in the lane's own colour was
           indistinguishable from its neighbours. */}
@@ -116,10 +116,10 @@ export const CommitGraph = memo(function CommitGraph({ row, lanes, height, isHea
           cy={middle}
           // Outer edge exactly at the lane's edge, so the ring is whole in the
           // first and last lanes rather than clipped flat by the svg.
-          r={LANE_WIDTH / 2 - 0.75}
+          r={LANE_WIDTH / 2 - 1}
           fill="none"
-          stroke="var(--accent)"
-          strokeWidth={1.5}
+          stroke="var(--head)"
+          strokeWidth={2}
         />
       )}
       <circle
@@ -131,7 +131,7 @@ export const CommitGraph = memo(function CommitGraph({ row, lanes, height, isHea
         // is hollow too, and faint: it is no piece of work at all.
         fill={row.isMerge || ghost ? "var(--surface)" : laneColor(row.color)}
         stroke={laneColor(row.color)}
-        strokeWidth={row.isMerge || ghost ? 1.5 : 0}
+        strokeWidth={row.isMerge || ghost ? 2 : 0}
         opacity={ghost ? 0.5 : 1}
       />
     </svg>

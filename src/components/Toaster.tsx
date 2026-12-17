@@ -12,13 +12,13 @@ interface Props {
 
 /* Bottom right, stacking upwards: column-reverse puts the newest nearest the
    corner, so a burst of them grows away from the pointer rather than under it.
-   Clear of the status bar, which is 34px and always there. */
+   Clear of the status bar, and the keys above it, 54px that are always there. */
 const STACK =
-  "fixed right-6 bottom-[34px] z-[15] flex w-[340px] max-h-[calc(100vh-80px)] " +
+  "fixed right-6 bottom-[64px] z-[15] flex w-[340px] max-h-[calc(100vh-110px)] " +
   "flex-col-reverse gap-4 overflow-y-auto";
 
 const TOAST =
-  "py-4 px-6 bg-chrome border border-border border-l-[3px] rounded-lg " +
+  "py-5 px-6 bg-raised border border-border rounded-lg " +
   "shadow-pop animate-toast-in";
 
 /* Everything under the first row lines up with the label rather than the mark:
@@ -26,7 +26,7 @@ const TOAST =
 const INDENT = "ml-[23px]";
 
 const MARK =
-  "flex-none size-[15px] rounded-full text-center text-micro font-bold leading-[15px] text-white";
+  "flex-none size-[15px] rounded-full text-center text-micro font-bold leading-[15px] text-on-accent";
 
 export function Toaster({ toasts, onDismiss, onAction }: Props) {
   if (toasts.length === 0) return null;
@@ -67,13 +67,11 @@ function Toast({
 
   return (
     <div
-      className={`${TOAST} ${
-        failed ? "border-l-removed" : succeeded ? "border-l-added" : "border-l-text-faint"
-      }`}
+      className={TOAST}
     >
       <div className="flex items-center gap-4">
         <span
-          className={`${MARK} ${failed ? "bg-removed" : succeeded ? "bg-added" : ""}`}
+          className={`${MARK} ${failed ? "bg-removed" : succeeded ? "bg-added" : "bg-text-faint"}`}
         >
           {failed ? "!" : "✓"}
         </span>

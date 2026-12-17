@@ -14,10 +14,10 @@ interface Props {
 type Tab = "activity" | "commands";
 
 const PANEL =
-  "grid grid-rows-[auto_minmax(0,1fr)] min-h-0 bg-chrome border-l border-l-border";
+  "grid grid-rows-[auto_minmax(0,1fr)] min-h-0 ml-4 overflow-hidden bg-surface border border-border rounded-lg";
 
 const HEAD =
-  "flex h-row-lg items-center gap-4 px-4 bg-surface-alt border-b border-b-border-soft " +
+  "flex h-16 items-center gap-4 px-6 bg-surface border-b border-b-border-soft " +
   "text-small font-semibold";
 
 const TAB =

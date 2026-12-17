@@ -12,6 +12,8 @@ interface Props {
   /** A wider grab area, for a divider sitting in a header where the rows above
    *  and below leave less room to aim at. */
   wide?: boolean;
+  /** No line at rest, for a gap that already separates what is either side. */
+  gap?: boolean;
 }
 
 /* A 1px divider is a 1px target, which is not one anybody can hit. The grab
@@ -20,7 +22,7 @@ interface Props {
 const GRIP = "after:absolute after:content-['']";
 
 const BASE =
-  "relative bg-border-soft transition-[background] duration-[90ms] hover:bg-accent " +
+  "relative z-[2] transition-[background] duration-[90ms] hover:bg-accent " +
   GRIP;
 
 /** Draggable pane divider.
@@ -29,7 +31,7 @@ const BASE =
  *  outrun the handle and drop it, and so the drag survives passing over the
  *  webview's own scrollbars. Arrow keys move it too — a pane you can only
  *  resize with a mouse is a pane some people cannot resize. */
-export function Splitter({ axis, value, onChange, min, max, className, wide }: Props) {
+export function Splitter({ axis, value, onChange, min, max, className, wide, gap }: Props) {
   const origin = useRef({ pointer: 0, value: 0 });
   const [dragging, setDragging] = useState(false);
 
@@ -42,9 +44,10 @@ export function Splitter({ axis, value, onChange, min, max, className, wide }: P
     <div
       className={[
         BASE,
-        wide ? "after:inset-[0_-5px]" : "after:inset-[-3px]",
+        gap ? "bg-clip-content px-[3px]" : "",
+        wide ? "bg-clip-content px-[1.5px] after:inset-[0_-5px]" : "after:inset-[-4px]",
         axis === "x" ? "cursor-col-resize" : "cursor-row-resize",
-        dragging && "bg-accent",
+        dragging ? "bg-accent" : gap ? "bg-transparent" : "bg-border-soft",
         className,
       ]
         .filter(Boolean)

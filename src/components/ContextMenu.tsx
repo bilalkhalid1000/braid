@@ -31,24 +31,24 @@ export interface MenuState {
  *  shortcut at all.
  */
 const MENU =
-  "fixed min-w-[200px] p-2 bg-chrome border border-border rounded-lg shadow-pop-lg";
+  "fixed min-w-[200px] p-3 bg-raised border border-border rounded-lg shadow-pop-lg";
 
 /* `group` so the key cap can follow the row it sits in: on a highlighted row
    the cap has to lift off the accent behind it, and it cannot ask about its
    parent's hover on its own. */
 const ITEM =
-  "group flex w-full items-center gap-8 px-4 py-[5px] border-0 rounded-sm " +
+  "group flex w-full items-center gap-8 px-5 py-[5px] border-0 rounded-sm " +
   "text-body text-left whitespace-nowrap cursor-pointer " +
   "disabled:text-text-faint disabled:cursor-default";
 
-const PLAIN = "enabled:hover:bg-accent enabled:hover:text-white";
-const DANGER = "text-removed enabled:hover:bg-removed enabled:hover:text-white";
+const PLAIN = "enabled:hover:bg-accent enabled:hover:text-on-accent";
+const DANGER = "text-removed enabled:hover:bg-removed enabled:hover:text-on-accent";
 
 /** The key cap, lifted onto a coloured row. */
-const ON_ACCENT = "bg-white/[0.18] border-white/35 text-white";
+const ON_ACCENT = "bg-on-accent/15 border-on-accent/30 text-on-accent";
 const HINT =
-  "group-enabled:group-hover:bg-white/[0.18] group-enabled:group-hover:border-white/35 " +
-  "group-enabled:group-hover:text-white";
+  "group-enabled:group-hover:bg-on-accent/15 group-enabled:group-hover:border-on-accent/30 " +
+  "group-enabled:group-hover:text-on-accent";
 
 export function ContextMenu({ state, onClose }: { state: MenuState; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -68,6 +68,10 @@ export function ContextMenu({ state, onClose }: { state: MenuState; onClose: () 
     [state.entries],
   );
 
+  // The same menu with new entries: the cursor counts only those that can run,
+  // so it might now be on another one.
+  useLayoutEffect(() => setIndex(-1), [state.entries]);
+
   // Flip the menu back inside the window when opened near an edge, measuring
   // after layout so the real height is known.
   useLayoutEffect(() => {
@@ -79,7 +83,7 @@ export function ContextMenu({ state, onClose }: { state: MenuState; onClose: () 
       left: Math.min(state.x, window.innerWidth - width - 4),
       top: Math.min(state.y, window.innerHeight - height - 4),
     });
-  }, [state.x, state.y]);
+  }, [state.x, state.y, state.entries]);
 
   const move = (step: number) => {
     if (items.length === 0) return;
@@ -141,8 +145,8 @@ export function ContextMenu({ state, onClose }: { state: MenuState; onClose: () 
                 // after `bg-accent` and would win over it on the same row.
                 at === cursor
                   ? entry.danger
-                    ? "bg-removed text-white"
-                    : "bg-accent text-white"
+                    ? "bg-removed text-on-accent"
+                    : "bg-accent text-on-accent"
                   : "bg-transparent",
               ]
                 .filter(Boolean)

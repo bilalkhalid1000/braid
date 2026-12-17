@@ -13,7 +13,7 @@ interface Props {
 }
 
 const BANNER =
-  "flex flex-none items-center gap-4 border-b border-b-border bg-modified-bg px-6 py-3";
+  "flex flex-none items-center gap-4 border-b border-b-border-soft bg-modified-bg px-6 py-3";
 
 /* The detail is what gets cut when the window is narrow; the operation's name
    is the part nothing else on screen says. */

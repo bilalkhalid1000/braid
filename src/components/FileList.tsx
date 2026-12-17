@@ -8,20 +8,18 @@ import { PathLabel } from "./PathLabel";
 /* flex-1 because the two lists divide the column between them: the rule that
    said so lived on the parent, keyed on this class. */
 const PANE =
-  "grid grid-rows-[auto_minmax(0,1fr)] min-h-0 flex-1 border-b border-b-border-soft";
+  "grid grid-rows-[auto_minmax(0,1fr)] min-h-0 flex-1";
 
 const HEADER =
-  "flex h-12 items-center gap-4 px-4 bg-surface-alt border-b border-b-border-soft " +
-  "text-small font-semibold tracking-[0.02em] text-text-dim";
+  "flex h-15 items-center gap-3 px-6 border-t border-t-border-soft text-body font-semibold";
 
 /* Absolutely placed: the list is virtualized, so each row is positioned by its
    measurement rather than by flow. */
 /* `group` so a row can reveal its own action on hover. */
 const ROW =
-  "group absolute top-0 left-0 flex w-full items-center gap-3 px-4 border-l-2 cursor-default " +
-  "[&_input[type=checkbox]]:m-0 [&_input[type=checkbox]]:accent-accent";
+  "group absolute top-0 left-0 flex w-full items-center gap-4 px-6 cursor-default";
 
-const ROW_HEIGHT = 22;
+const ROW_HEIGHT = 24;
 
 /** Git's status letters, spelled out. The letters stay — they are what git and
  *  every other client use — but nobody should have to remember them. */
@@ -110,7 +108,7 @@ export function FileList({
           <button
             // The link style puts itself at the far right; a second one
             // would share that and drift apart from the first.
-            className="link-button ml-3 text-removed"
+            className="link-button ml-3 text-text-dim enabled:hover:text-removed"
             disabled={entries.length === 0}
             onClick={secondary.onClick}
             {...tip(secondary.label, secondary.command)}
@@ -136,8 +134,8 @@ export function FileList({
                 data-entry={`${staged ? "staged" : "unstaged"}:${entry.path}`}
                 className={`${ROW} ${
                   entry.path === selectedPath
-                    ? "bg-select border-l-accent"
-                    : "border-l-transparent hover:bg-surface-alt"
+                    ? "bg-select"
+                    : "hover:bg-surface-alt"
                 }`}
                 style={{ height: item.size, top: item.start }}
                 onMouseDown={() => onSelect(entry)}
@@ -174,7 +172,7 @@ export function FileList({
                 {entry.origPath && <span className="ml-auto whitespace-nowrap font-mono text-micro text-text-faint">was {entry.origPath}</span>}
                 {rowAction && (
                   <button
-                    className={`link-button hover-only group-hover:opacity-100 text-removed ${
+                    className={`link-button hover-only text-removed ${
                       entry.origPath ? "ml-3" : "ml-auto"
                     }`}
                     // Out of the tab order for the same reason the checkbox

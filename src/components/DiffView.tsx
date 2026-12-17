@@ -10,7 +10,7 @@ import { useGrammar } from "../lib/useGrammar";
 import { Code } from "./Code";
 import { useTip } from "./Tip";
 
-const LINE_HEIGHT = 18;
+const LINE_HEIGHT = 20;
 
 type DiffRow =
   | { kind: "hunk"; hunk: number; header: string }
@@ -46,7 +46,7 @@ const FRAME =
   "grid grid-rows-[auto_minmax(0,1fr)_auto] h-full min-h-0 flex-1 basis-auto";
 
 const HEADER =
-  "flex h-13 items-center gap-6 px-6 bg-surface-alt border-b border-b-border-soft text-small";
+  "flex h-18 items-center gap-6 px-6 border-b border-b-border-soft text-body";
 
 const PATH = "overflow-hidden text-ellipsis whitespace-nowrap font-mono";
 const STAT = "flex gap-4 font-mono [&_.added]:text-added [&_.removed]:text-removed";
@@ -58,7 +58,7 @@ const NOTICE =
    whitespace, and losing it changes what the line says. */
 const LINE =
   "absolute top-0 left-0 flex min-w-full items-center font-mono text-body " +
-  "leading-[18px] whitespace-pre";
+  "leading-[20px] whitespace-pre";
 
 /** Built from the line's kind, so every value it can take is spelled out --
  *  a class assembled at runtime is one Tailwind's scanner cannot see. */
@@ -79,7 +79,7 @@ const HALF = "flex min-w-0 flex-1 basis-0 items-center overflow-hidden";
    the marker can look up at. */
 const MARKER =
   "w-8 flex-none text-center select-none " +
-  "group-[.is-picked]:bg-accent group-[.is-picked]:font-bold group-[.is-picked]:text-white";
+  "group-[.is-picked]:bg-accent group-[.is-picked]:font-bold group-[.is-picked]:text-on-accent";
 
 /* Sticky, so the buttons stay reachable on a hunk wider than the pane. */
 const HUNK_ACTIONS =
@@ -184,7 +184,7 @@ export function DiffView({ diff, loading, emptyMessage, onHunk, staged }: Props)
               <span className="removed">&minus;{diff.removed}</span>
             </span>
             <button
-              className="ml-auto border border-border bg-surface px-3 py-px rounded-sm text-micro text-text-dim cursor-pointer hover:text-text"
+              className="btn btn-small ml-auto flex-none"
               onClick={() => update({ diffLayout: split ? "unified" : "split" })}
               {...tip(split ? "Show one column" : "Show old and new side by side", "view.diffLayout")}
             >

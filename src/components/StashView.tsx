@@ -9,7 +9,7 @@ interface Props {
 }
 
 const BAR =
-  "flex items-center gap-4 border-b border-b-border-soft bg-surface-alt px-6 py-3 text-body";
+  "flex items-center gap-4 border-b border-b-border-soft px-6 py-3 text-body";
 
 /** A stash, read as the commit it is.
  *

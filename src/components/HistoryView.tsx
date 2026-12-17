@@ -1,10 +1,19 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 
-import { api, type BisectStatus, type Commit, type HistoryScope } from "../lib/api";
+import { api, type BisectStatus, type Commit, type HistoryScope, type RemoteGroup } from "../lib/api";
 import { buildGraph, type GraphRow } from "../lib/graph";
-import { CommitGraph, LANE_WIDTH } from "./CommitGraph";
+import { refChips } from "../lib/refChips";
+import { CommitGraph, LANE_WIDTH, laneColor } from "./CommitGraph";
 import { Splitter, usePaneSize } from "./Splitter";
 import { CommitDetail, type CommitDetailHandle } from "./CommitDetail";
 import { useCommands } from "../lib/useCommands";
@@ -14,27 +23,26 @@ import { useTip } from "./Tip";
 import { useSettings } from "../lib/settings";
 import { useSettled } from "../lib/useSettled";
 
-const ROW_HEIGHT = 26;
+const ROW_HEIGHT = 28;
 
 /* Three tracks, in order: the scope bar, the column headings, then the rows.
    Only the last absorbs what is left. */
 const TABLE = "grid grid-rows-[auto_auto_minmax(0,1fr)] min-h-0 outline-none";
 
 const COLUMNS =
-  "grid grid-cols-[auto_4px_minmax(0,1fr)_92px_148px_74px] items-center gap-4 pr-6";
+  "grid grid-cols-[auto_4px_minmax(0,1fr)_88px_132px_76px] items-center gap-6 pr-6";
 
 /* Right-aligned and in figures of one width, so "3 h ago" and "yesterday"
    and "2026-09-05" sit in a column that can be scanned rather than read. */
 const DATE = "text-right text-small text-text-dim tabular-nums whitespace-nowrap";
 
 const HEAD =
-  COLUMNS + " h-12 pl-6 bg-surface-alt border-b border-b-border-soft " +
-  "text-small font-semibold text-text-dim";
+  COLUMNS + " h-13 pl-6 border-b border-b-border-soft text-small text-text-faint";
 
 /* `group` so the graph's casing can follow the row it is drawn on. Absolutely
    placed, because the list is virtualized. */
 const ROW =
-  "group " + COLUMNS + " absolute top-0 left-0 w-full pl-6 border-l-2 cursor-default";
+  "group " + COLUMNS + " absolute top-0 left-0 w-full pl-6 cursor-default";
 
 const DETAIL =
   "relative grid grid-rows-[minmax(0,1fr)] min-h-0 overflow-hidden bg-surface";
@@ -48,6 +56,8 @@ const REVEAL_PAGES = 10;
 interface Props {
   repoId: string;
   headOid: string | null;
+  /** So `origin/login` can be told from a local branch with a slash in it. */
+  remotes?: RemoteGroup[];
   /** False while a sidebar panel holds the keyboard. */
   keyboardActive: boolean;
   /** A commit to select when it arrives — set by a search result or a click
@@ -77,6 +87,7 @@ interface Props {
 export function HistoryView({
   repoId,
   headOid,
+  remotes,
   keyboardActive,
   focusOid,
   onFocused,
@@ -309,14 +320,14 @@ export function HistoryView({
   }, keyboardActive);
 
   return (
-    <div className="grid min-h-0 flex-1 basis-auto" style={{ gridTemplateRows: `${tableHeight}px 4px minmax(0, 1fr)` }}>
+    <div className="grid min-h-0 flex-1 basis-auto" style={{ gridTemplateRows: `${tableHeight}px 1px minmax(0, 1fr)` }}>
       <div className={TABLE}>
         {/* What is being walked, said out loud. Without it a branch missing
             from the graph looks like a bug in the graph rather than a choice
             about which refs it starts from. */}
-        <div className="flex flex-none items-center gap-3 border-b border-b-border-soft bg-surface-alt px-3 py-2">
+        <div className="flex h-18 flex-none items-center gap-4 px-6">
           <select
-            className="rounded-sm border border-border bg-surface px-3 py-[1px] text-small"
+            className="h-13 rounded-sm border border-border bg-surface px-4 text-small font-medium"
             value={scope}
             aria-label="Which branches to show"
             onChange={(e) => update({ historyScope: e.target.value as HistoryScope })}
@@ -373,7 +384,7 @@ export function HistoryView({
           />
 
           <span>Description</span>
-          <span>Date</span>
+          <span className="text-right">Date</span>
           <span>Author</span>
           <span>Commit</span>
         </header>
@@ -390,6 +401,7 @@ export function HistoryView({
                   key={item.key}
                   commit={commit}
                   row={row}
+                  remotes={remotes}
                   lanes={laneColumns}
                   isHead={commit.oid === headOid}
                   isSelected={commit.oid === selected?.oid}
@@ -444,6 +456,7 @@ export function HistoryView({
 interface RowProps {
   commit: Commit;
   row: GraphRow;
+  remotes?: RemoteGroup[];
   lanes: number;
   isHead: boolean;
   isSelected: boolean;
@@ -467,6 +480,7 @@ interface RowProps {
 const HistoryRow = memo(function HistoryRow({
   commit,
   row,
+  remotes,
   lanes,
   isHead,
   isSelected,
@@ -484,22 +498,20 @@ const HistoryRow = memo(function HistoryRow({
   return (
     <div
       data-oid={commit.oid}
-      // The graph's casing follows the fill, so HEAD counts too.
-      data-selected={isSelected || isHead}
+      // The graph's casing follows the fill, so it has to know which fill.
+      data-selected={hasCursor ? "true" : isSelected ? "quiet" : undefined}
       className={[
         ROW,
-        // The checked-out commit wears the same fill and edge as the
-        // checked-out branch in the sidebar: that fill means "current"
-        // there, and now here. The cursor is the inset outline, in both
-        // places, so the two never collide.
-        isSelected || isHead
-          ? "bg-select border-l-accent"
-          : "border-l-transparent hover:bg-surface-alt",
-        hasCursor && "shadow-[inset_0_0_0_1px_var(--color-accent)]",
+        // A fill is the selection and only the selection: blue while the
+        // keyboard is on this list, grey once it has moved to the files.
+        // HEAD is marked in its own colour, by the ring, the chip and the
+        // weight, so it can be selected or not without changing its mark.
+        hasCursor ? "bg-select" : isSelected ? "bg-chrome-alt" : "hover:bg-surface-alt",
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{ height, top }}
+      // The chips take the colour of the lane this commit sits on.
+      style={{ height, top, "--lane": laneColor(row.color) } as CSSProperties}
       onMouseDown={() => onSelect(commit)}
       // Select first, so the menu always acts on the row it was raised over
       // rather than on whatever was selected before.
@@ -523,16 +535,12 @@ const HistoryRow = memo(function HistoryRow({
         }
       >
         {bisectMark && <span className={`ref-chip ref-bisect-${bisectMark}`}>{bisectMark}</span>}
-        {commit.refs.map((ref) => (
-          <span
-            key={ref}
-            className={`ref-chip ${chipClass(ref)}`}
-            {...(ref.startsWith("HEAD ->") ? tip("Current branch") : {})}
-          >
-            {ref.replace("HEAD -> ", "")}
+        {refChips(commit.refs, remotes).map((ref) => (
+          <span key={ref.name} className={`ref-chip ${ref.className}`} {...tip(ref.title)}>
+            {ref.label}
           </span>
         ))}
-        {commit.subject}
+        <span className="align-middle">{commit.subject}</span>
       </span>
 
       <span className={DATE} {...tip(fullDate(commit.timestamp))}>
@@ -554,13 +562,6 @@ const HistoryRow = memo(function HistoryRow({
     </div>
   );
 });
-
-function chipClass(ref: string) {
-  if (ref.startsWith("HEAD ->")) return "ref-head";
-  if (ref.startsWith("tag:")) return "ref-tag";
-  if (ref.includes("/")) return "ref-remote";
-  return "ref-local";
-}
 
 const HOUR = 3_600;
 const DAY = 86_400;

@@ -42,8 +42,10 @@ function sideLabels(state: RepoState): { ours: string; theirs: string; note: str
   };
 }
 
-const BAR = "flex items-center gap-6 border-b border-b-border bg-removed-bg px-6 py-3";
-const ACTION = "px-4 py-[3px] text-small whitespace-nowrap";
+const BAR = "flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-b-border-soft bg-removed-bg px-6 py-3";
+/* Wraps rather than runs out of a narrow pane: "the branch you are rebasing
+   onto" is longer than one can get. */
+const ACTION = "max-w-full px-4 py-[3px] text-left text-small whitespace-normal";
 
 /** Resolving one conflicted file.
  *
@@ -72,7 +74,7 @@ export function ConflictBar({
         </span>
       </div>
 
-      <div className="ml-auto flex flex-none gap-3">
+      <div className="flex min-w-0 flex-wrap gap-3">
         <button
           className={`btn ${ACTION}`}
           disabled={busy}

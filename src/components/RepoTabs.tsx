@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { RepoInfo } from "../lib/api";
 import { landingIndex } from "../lib/tabOrder";
 import { LIBRARY_TAB } from "../lib/library";
+import { IconPlus } from "./icons";
 import { useTip } from "./Tip";
 
 /** How far the pointer moves before a press becomes a drag.
@@ -10,6 +11,10 @@ import { useTip } from "./Tip";
  *  Without it every click is a one-pixel drag and the tab you meant to select
  *  twitches as you release. */
 const THRESHOLD = 5;
+
+/** The space between two tabs, which the lane a dragged one leaves includes.
+ *  The strip's own gap-2, in pixels. */
+const GAP = 4;
 
 interface Drag {
   id: string;
@@ -75,16 +80,17 @@ interface Props {
    select-none a drag paints the repository name blue and leaves a selection
    behind it. */
 const TAB =
-  "flex max-w-[220px] items-center gap-4 px-6 bg-transparent border-0 " +
-  "border-r border-r-border-soft whitespace-nowrap cursor-default select-none " +
-  "hover:bg-chrome hover:cursor-grab";
+  "group flex h-14 max-w-[240px] flex-none items-center gap-3 pl-5 pr-3 border-0 rounded-sm " +
+  "whitespace-nowrap cursor-default select-none hover:cursor-grab";
 
-const ACTIVE = "bg-surface text-text shadow-[inset_0_2px_0_var(--color-accent)]";
+const RESTING = "bg-transparent text-text-dim hover:bg-chrome-alt hover:text-text";
+const ACTIVE =
+  "bg-surface font-medium text-text shadow-[0_0_0_1px_var(--color-border),0_1px_2px_rgb(16_22_34/8%)]";
 
 /* Lifted out of the strip: no transition, because it is following the pointer
    rather than settling into a place. */
 const LIFTED =
-  "z-[2] bg-chrome text-text shadow-pop border-r-transparent transition-none cursor-grabbing";
+  "z-[2] bg-raised! text-text shadow-pop! transition-none cursor-grabbing";
 
 const KEY = "h-[14px] min-w-[14px] px-[3px] animate-tab-key-in";
 
@@ -155,7 +161,7 @@ export function RepoTabs({
     if (!drag || !geometry.current) return 0;
 
     const { from, to } = drag;
-    const width = geometry.current.widths[from]!;
+    const width = geometry.current.widths[from]! + GAP;
 
     if (index === from) return drag.dx;
     if (from < to && index > from && index <= to) return -width;
@@ -171,7 +177,7 @@ export function RepoTabs({
   };
 
   return (
-    <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none]" ref={strip}>
+    <div className="flex min-w-0 flex-1 self-stretch items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none]" ref={strip}>
       {repos.map((repo, index) => {
         const offset = shift(index);
         // Spread first, then overridden below: the tab needs the tip's own
@@ -198,8 +204,7 @@ export function RepoTabs({
             data-tab={repo.id}
             className={[
               TAB,
-              repo.id === activeId ? ACTIVE : "text-text-dim",
-              shelf && "italic",
+              repo.id === activeId ? ACTIVE : RESTING,
               drag?.id === repo.id && LIFTED,
               drag && drag.id !== repo.id && "transition-transform duration-150 ease-[cubic-bezier(0.2,0.7,0.3,1)]",
             ]
@@ -221,6 +226,10 @@ export function RepoTabs({
               // every other tabbed thing.
               if (e.button !== 0) return;
 
+              // A reorder moves the tab in the DOM, and the click the last drag was
+              // to swallow may then never arrive. A new press starts clean, or it
+              // would swallow this one.
+              moved.current = false;
               e.currentTarget.setPointerCapture(e.pointerId);
               start.current = { x: e.clientX, index };
             }}
@@ -269,7 +278,7 @@ export function RepoTabs({
             }}
           >
             {modHeld && digitFor(index) !== null && (
-              <kbd className={`${KEY} ${repo.id === activeId ? "bg-accent border-accent text-white" : ""}`}>
+              <kbd className={`${KEY} ${repo.id === activeId ? "bg-accent border-accent text-on-accent" : ""}`}>
                 {digitFor(index)}
               </kbd>
             )}
@@ -285,7 +294,11 @@ export function RepoTabs({
             {state && state.behind > 0 && <span className={BEHIND}>&darr;{state.behind}</span>}
 
             <span
-              className="text-lead leading-none text-text-faint hover:cursor-pointer hover:text-removed"
+              // Always there on the tab in front; on the others it waits for
+              // the pointer, so a row of tabs is a row of names.
+              className={`flex size-8 flex-none items-center justify-center rounded-[4px] text-lead leading-none text-text-faint hover:cursor-pointer hover:bg-border hover:text-text ${
+                repo.id === activeId ? "" : "opacity-0 group-hover:opacity-100"
+              }`}
               {...closeTip}
               onPointerDown={(e) => {
                 closeTip.onPointerDown();
@@ -306,11 +319,12 @@ export function RepoTabs({
       {/* Inside the strip, so it stays at the end of the tabs rather than
           floating in place while they scroll past it. */}
       <button
-        className={`${TAB} px-6 text-lead cursor-pointer`}
+        className="flex size-14 flex-none items-center justify-center rounded-sm border-0 bg-transparent p-0 text-text-dim cursor-pointer hover:bg-chrome-alt hover:text-text [&_svg]:size-7"
+        aria-label="Open or create a repository"
         {...tip("Open or create a repository", "repo.open")}
         onClick={onAdd}
       >
-        +
+        <IconPlus />
       </button>
     </div>
   );

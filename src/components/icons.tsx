@@ -139,6 +139,19 @@ export const IconSettings = () => (
   </svg>
 );
 
+export const IconPlus = () => (
+  <svg {...base}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+/** The mark that a menu is behind a button. */
+export const IconCaret = () => (
+  <svg {...base} strokeWidth={2.4}>
+    <path d="M6 9l6 6 6-6" />
+  </svg>
+);
+
 export const IconChevron = ({ open }: { open: boolean }) => (
   <svg
     width="10"

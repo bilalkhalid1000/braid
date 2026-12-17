@@ -23,7 +23,7 @@ import { shortcutLabel } from "../lib/shortcutLabel";
    from. */
 const TIP =
   "fixed z-30 flex w-max max-w-[min(460px,90vw)] items-center gap-3 px-4 py-2 " +
-  "bg-chrome-alt border border-border rounded-sm shadow-pop text-small " +
+  "bg-raised border border-border rounded-sm shadow-pop text-small " +
   "pointer-events-none -translate-x-1/2 animate-tip-in";
 
 /** Wider than this and the control is a row, not a button. */
@@ -187,7 +187,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
           }}
         >
           <span className="min-w-0 [overflow-wrap:anywhere] text-text">{anchor.label}</span>
-          {anchor.keys && <kbd className="flex-none bg-chrome">{anchor.keys}</kbd>}
+          {anchor.keys && <kbd className="flex-none">{anchor.keys}</kbd>}
           {anchor.note && <span className="whitespace-pre-line text-text-faint">{anchor.note}</span>}
         </div>
       )}

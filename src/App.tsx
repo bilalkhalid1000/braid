@@ -126,12 +126,12 @@ const BOOT_BUDGET_MS = 8000;
 const RESTORE_BUDGET_MS = 45_000;
 
 const TABS =
-  "flex h-15 flex-none items-stretch bg-chrome-alt border-b border-b-border";
+  "flex h-18 flex-none items-center bg-chrome";
 
 const SETTINGS_BUTTON =
-  "flex w-17 flex-none items-center justify-center p-0 bg-transparent border-0 " +
-  "border-l border-l-border text-text-dim cursor-pointer hover:bg-chrome hover:text-text " +
-  "[&_svg]:size-[15px]";
+  "mr-4 flex size-14 flex-none items-center justify-center p-0 bg-transparent border-0 " +
+  "rounded-sm text-text-dim cursor-pointer hover:bg-chrome-alt hover:text-text " +
+  "[&_svg]:size-8";
 
 /** How long a call runs before the status bar says so, and how long the
  *  line stays once it has finished. See `useSteady`. */
@@ -139,12 +139,12 @@ const STEADY_SHOW_MS = 250;
 const STEADY_HOLD_MS = 400;
 
 const STATUSBAR =
-  "flex h-12 flex-none items-center gap-8 overflow-hidden px-4 bg-chrome " +
-  "border-t border-t-border text-small whitespace-nowrap text-text-dim";
+  "flex h-13 flex-none items-center gap-8 overflow-hidden px-4 bg-chrome " +
+  "border-t border-t-border-soft text-small whitespace-nowrap text-text-dim";
 
 const BRANCH =
   "px-3 bg-transparent border-0 rounded-sm font-mono text-small font-semibold " +
-  "text-accent cursor-pointer hover:bg-accent-soft";
+  "text-head cursor-pointer hover:bg-head-soft";
 
 const ACTIVITY =
   "flex max-w-[300px] items-center gap-3 overflow-hidden text-ellipsis text-text";
@@ -157,11 +157,11 @@ const RUNNING =
 
 const STATUS_BUTTON =
   "flex items-center gap-3 px-3 bg-transparent border-0 rounded-sm text-small " +
-  "text-text-dim cursor-pointer hover:bg-surface-alt hover:text-text";
+  "text-text-dim cursor-pointer hover:bg-chrome-alt hover:text-text";
 
 const ERROR_COUNT =
   "min-w-[15px] px-2 rounded-full bg-removed text-center font-mono text-micro " +
-  "leading-[14px] text-white";
+  "leading-[14px] text-on-accent";
 
 export default function App() {
   const queryClient = useQueryClient();
@@ -177,6 +177,8 @@ export default function App() {
     preset?: { oid: string; action: RebaseAction };
   } | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
+  /** The branch the open menu is about, if it is about one. */
+  const branchMenu = useRef<{ name: string; at: Point } | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   // The file being blamed, if any. Blame takes over the main panel
   // rather than becoming a third workspace view, so the number keys and
@@ -1673,7 +1675,7 @@ Takes it off this list only. Nothing on disk is touched, and you can add it agai
       title: "Undo",
       message: checkout
         ? `${last.subject}.\n\nGoes back to the branch you came from.`
-        : `${last.subject}.\n\n${head?.head ?? "HEAD"} moves back to ${before.short}, hard. Uncommitted changes to tracked files would go with it, so this refuses while there are any.`,
+        : `${last.subject}.\n\n${head?.head ?? "HEAD"} moves back to ${/rebase.*\(finish\):/.test(last.subject) ? "where it was before the rebase" : before.short}, hard. Uncommitted changes to tracked files would go with it, so this refuses while there are any.`,
       confirmLabel: "Undo",
       danger: !checkout,
       onConfirm: () => act("Undo", () => api.undo(id!)),
@@ -2210,8 +2212,10 @@ The stashed changes are discarded.`,
   const openBisectMenu = (commit: Commit, at: { x: number; y: number }) =>
     openMenuAt(at.x, at.y, bisectEntries(commit));
 
-  const openMenuAt = (x: number, y: number, entries: MenuEntry[]) =>
+  const openMenuAt = (x: number, y: number, entries: MenuEntry[]) => {
+    branchMenu.current = null;
     setMenu({ x, y, entries });
+  };
 
   const openMenu = (event: React.MouseEvent, entries: MenuEntry[]) =>
     openMenuAt(event.clientX, event.clientY, entries);
@@ -2452,6 +2456,23 @@ The stashed changes are discarded.`,
   /** Menus for the sidebar. The sidebar reports what was clicked; the git
    *  meaning of each target is decided here. */
   const onSidebarMenu = (target: MenuTarget, at: Point) => {
+    showSidebarMenu(target, at);
+    branchMenu.current = target.kind === "branch" ? { name: target.branch.name, at } : null;
+  };
+
+  // A checkout ends before the branches are read again, so a menu opened in
+  // between offers to check out the branch you are already on.
+  useEffect(() => {
+    const open = branchMenu.current;
+    if (!menu || !open) return;
+    const branch = refs.data?.branches.find((b) => b.name === open.name);
+    if (branch) onSidebarMenu({ kind: "branch", branch }, open.at);
+    else setMenu(null);
+    // Only when what it was built from changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refs.data, head?.head]);
+
+  const showSidebarMenu = (target: MenuTarget, at: Point) => {
     if (!id) return;
     const current = head?.head ?? "HEAD";
 
@@ -3279,9 +3300,9 @@ The stashed changes are discarded.`,
           />
 
           <div
-            className="grid min-h-0 flex-1"
+            className="grid min-h-0 flex-1 pr-4"
             style={{
-              gridTemplateColumns: `${sidebarWidth}px 4px minmax(0, 1fr)${logOpen ? " 380px" : ""}`,
+              gridTemplateColumns: `${sidebarWidth}px 8px minmax(0, 1fr)${logOpen ? " 380px" : ""}`,
             }}
           >
             <Sidebar
@@ -3339,13 +3360,14 @@ The stashed changes are discarded.`,
 
             <Splitter
               axis="x"
+              gap
               value={sidebarWidth}
               onChange={setSidebarWidth}
               min={180}
               max={480}
             />
 
-            <main className="flex min-w-0 min-h-0 flex-1 flex-col bg-surface">
+            <main className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
               {head && (
                 <OperationBanner
                   state={head.state}
@@ -3458,6 +3480,7 @@ The stashed changes are discarded.`,
                 <HistoryView
                   repoId={id}
                   headOid={head?.headOid ?? null}
+                  remotes={refs.data?.remotes}
                   focusOid={historyFocus}
                   onFocused={() => setHistoryFocus(null)}
                   keyboardActive={!isSidebarPanel(focusedPanel) && !inputOpen}
