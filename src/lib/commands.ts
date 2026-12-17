@@ -147,6 +147,8 @@ export const COMMANDS: CommandDef[] = [
   { id: "pulls.checkout", label: "Check out the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["Space"], short: "check out" },
   { id: "pulls.merge", label: "Merge the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["M"], short: "merge" },
   { id: "pulls.approve", label: "Approve the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["A"], short: "approve" },
+  { id: "pulls.stack", label: "Stack the selected pull request, or take its stack apart", category: "Pull Requests", scope: "pulls", binding: ["L"], short: "stack" },
+  { id: "pulls.view", label: "Show the next group: all, yours, to review, ready to merge", category: "Pull Requests", scope: "pulls", binding: ["V"], short: "view" },
   { id: "pulls.draft", label: "Mark the selected pull request ready, or back to draft", category: "Pull Requests", scope: "pulls", binding: ["W"], short: "ready / draft" },
   { id: "pulls.close", label: "Close the selected pull request", category: "Pull Requests", scope: "pulls", binding: ["X"], short: "close" },
 

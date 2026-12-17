@@ -177,7 +177,7 @@ export function GhStatusLine({ setup }: { setup: Extract<GhSetup, { kind: "ready
   const tip = useTip();
 
   return (
-    <p className="mt-2 mb-0 flex flex-wrap items-center gap-x-2 text-small text-text-faint">
+    <p className="m-0 flex flex-wrap items-center gap-x-2 text-micro text-text-faint">
       <span className={`h-[7px] w-[7px] rounded-full ${setup.problem ? "bg-modified" : "bg-added"}`} aria-hidden />
       <span>GitHub CLI {setup.version}</span>
       {setup.accounts.map((account) => (

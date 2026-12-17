@@ -39,6 +39,10 @@ const pr = (number: number, title: string, extra: Partial<PullRequest> = {}): Pu
   reviewDecision: "REVIEW_REQUIRED",
   checks: "passing",
   updatedAt: new Date().toISOString(),
+  isCrossRepository: false,
+  mine: false,
+  awaitsMe: false,
+  stack: null,
   ...extra,
 });
 
@@ -55,8 +59,12 @@ const graphql = (pulls: PullRequest[], total = pulls.length) =>
       repository: {
         pullRequests: {
           totalCount: total,
-          nodes: pulls.map(({ checks, ...pr }) => ({
+          nodes: pulls.map(({ checks, stack, mine, awaitsMe, ...pr }) => ({
             ...pr,
+            viewerDidAuthor: mine,
+            viewerLatestReviewRequest: awaitsMe ? { id: "r" } : null,
+            stack: stack && { number: stack.number, size: stack.size, baseRefName: stack.base },
+            stackEntry: stack && { position: stack.position },
             commits: { nodes: [{ commit: { statusCheckRollup: STATE[checks] && { state: STATE[checks] } } }] },
           })),
         },
@@ -148,7 +156,7 @@ const press = (key: string) =>
   });
 
 const rows = () => [...host.querySelectorAll<HTMLElement>("[data-pull]")];
-const cursorRow = () => rows().find((row) => row.className.includes("inset_0_0_0_1px"));
+const cursorRow = () => rows().find((row) => row.className.includes("bg-select"));
 const ghCallsFor = (verb: string) =>
   gh.mock.calls.filter(([, args]) => (verb === "list" ? args[0] === "api" : args[0] === "pr" && args[1] === verb));
 const item = (entries: MenuEntry[], label: string) =>
@@ -227,6 +235,25 @@ describe("PullRequests", () => {
     expect(await type("Website")).toEqual(["88"]);
     expect(await type("nothing like it")).toEqual([]);
     expect(host.textContent).toContain("Nothing matches “nothing like it”.");
+  });
+
+  it("keeps two clones of one repository apart", async () => {
+    lists = { "/w/api": [pr(1, "Shared"), pr(2, "Other")], "/w/web": [pr(1, "Shared"), pr(2, "Other")] };
+    // React says so when two rows share a key, and then leaves ghosts behind.
+    const complaint = vi.spyOn(console, "error").mockImplementation(() => {});
+    await mount(repos.slice(0, 2));
+    const filter = host.querySelector<HTMLInputElement>('[data-filter="pulls"]')!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+
+    for (const [text, count] of [["Website", 2], ["Shared", 2], ["", 4]] as const) {
+      await act(async () => {
+        set.call(filter, text);
+        filter.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(rows()).toHaveLength(count);
+    }
+    expect(complaint.mock.calls.filter(([text]) => /same key/.test(String(text)))).toEqual([]);
+    complaint.mockRestore();
   });
 
   it("moves with J and K and opens the one in front with Enter", async () => {
@@ -346,6 +373,7 @@ describe("PullRequests", () => {
       "Squash and merge",
       "Create a merge commit",
       "Rebase and merge",
+      "Stack a branch on this…",
       "Approve",
       "Convert to draft",
       "Close…",
@@ -480,6 +508,126 @@ describe("PullRequests", () => {
     await tick(20);
 
     expect(ghStatus.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  describe("stacks", () => {
+    const stacked = (number: number, position: number, base: string) =>
+      pr(number, `Part ${position}`, {
+        headRefName: `s${position}`,
+        baseRefName: base,
+        stack: { number: 40, size: 2, base: "main", position },
+      });
+    const text = (entries: MenuEntry[]) => entries.map((e) => (e === "separator" ? e : e.label));
+
+    beforeEach(() => {
+      lists = {
+        "/w/api": [
+          pr(13, "Loose top", { headRefName: "c2", baseRefName: "c1" }),
+          stacked(12, 2, "s1"),
+          pr(11, "Loose bottom", { headRefName: "c1" }),
+          stacked(10, 1, "main"),
+        ],
+      };
+    });
+
+    it("draws each one together, top first, and offers to stack a run that is not one", async () => {
+      await mount([repos[0]!]);
+
+      expect(rows().map((r) => r.dataset.pull!.split("/").pop())).toEqual(["13", "11", "12", "10"]);
+      expect(host.textContent).toContain("Stack #40: 2 pull requests into main");
+      expect(host.textContent).toContain("2 pull requests built on each other, into main, not stacked yet");
+
+      await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Stack these 2")!.click());
+      expect(gh).toHaveBeenCalledWith("/w/api", [
+        "api", "-X", "POST", "repos/{owner}/{repo}/stacks", "-F", "pull_requests[]=11", "-F", "pull_requests[]=13",
+      ]);
+      expect(onBrowse).not.toHaveBeenCalled();
+    });
+
+    it("names everything a merge lands before merging, and never uses gh pr merge for it", async () => {
+      await mount([repos[0]!]);
+      const answers = gh.getMockImplementation()!;
+      gh.mockImplementation(async (dir, args) => {
+        if (args.some((a) => a.includes("stackEntry { position }\n      stack { entries"))) {
+          const node = (number: number, position: number, state: string) => ({
+            position,
+            pullRequest: { number, title: `Part ${position}`, state, isDraft: false },
+          });
+          return JSON.stringify({
+            data: { repository: { pullRequest: { stackEntry: { position: 2 }, stack: { entries: { nodes: [node(12, 2, "OPEN"), node(10, 1, "OPEN")] } } } } },
+          });
+        }
+        if (args[2] === "PUT") return JSON.stringify({ status: "merged", details: { message: "Pull request was merged." } });
+        return answers(dir, args);
+      });
+
+      await press("j");
+      await press("j");
+      await press("m");
+      const entries = onMenu.mock.calls[0]![2];
+      expect(text(entries)).toEqual(["Squash and merge…", "Create a merge commit…", "Rebase and merge…"]);
+      await act(async () => item(entries, "Squash and merge…").onClick());
+      await tick();
+
+      const spec = onConfirm.mock.calls[0]![0];
+      expect(spec.title).toBe("Merge 2 pull requests");
+      expect(spec.message).toMatch(/#10 {2}Part 1\n#12 {2}Part 2/);
+      expect(gh.mock.calls.some(([, args]) => args[2] === "PUT")).toBe(false);
+
+      await act(async () => spec.onConfirm({}));
+      expect(gh).toHaveBeenCalledWith("/w/api", [
+        "api", "-X", "PUT", "repos/{owner}/{repo}/pulls/12/merge-async", "-F", "merge_method=squash",
+      ]);
+      expect(ghCallsFor("merge")).toHaveLength(0);
+    });
+
+    it("builds only on the top, and asks before taking a stack apart", async () => {
+      await mount([repos[0]!]);
+
+      await press("j");
+      await press("j");
+      await press("l");
+      const top = onMenu.mock.calls[0]![2];
+      expect(text(top)).toEqual(["Stack a branch on this…", "Unstack #40…"]);
+      expect(item(top, "Stack a branch on this…").disabled).toBe(false);
+
+      await press("j");
+      await press("l");
+      expect(item(onMenu.mock.calls[1]![2], "Stack a branch on this…").disabled).toBe(true);
+
+      await act(async () => item(top, "Unstack #40…").onClick());
+      expect(gh).not.toHaveBeenCalledWith("/w/api", expect.arrayContaining(["POST"]));
+      await act(async () => onConfirm.mock.calls[0]![0].onConfirm({}));
+      expect(gh).toHaveBeenCalledWith("/w/api", ["api", "-X", "POST", "repos/{owner}/{repo}/stacks/40/unstack"]);
+    });
+  });
+
+  it("narrows to yours, to review and ready, by click or by V, each with its count", async () => {
+    lists["/w/web"] = [
+      pr(88, "Mine", { mine: true }),
+      pr(89, "Asked of me", { awaitsMe: true }),
+      pr(90, "Approved but red", { reviewDecision: "APPROVED", checks: "failing" }),
+    ];
+    await mount();
+    const views = () => [...host.querySelectorAll<HTMLButtonElement>("[aria-pressed]")];
+    const numbers = () => rows().map((row) => row.dataset.pull!.split("/").pop());
+
+    expect(views().map((b) => b.textContent)).toEqual(["All", "Yours1", "To review1", "Ready to merge1"]);
+
+    await act(async () => views()[1]!.click());
+    expect(numbers()).toEqual(["88"]);
+    await press("v");
+    expect(numbers()).toEqual(["89"]);
+    await press("v");
+    expect(numbers()).toEqual(["412"]);
+    await press("v");
+    expect(rows()).toHaveLength(5);
+
+    lists["/w/web"] = [];
+    await act(async () => views()[1]!.click());
+    await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Refresh")!.click());
+    await tick(20);
+    expect(host.textContent).toContain("You have no open pull requests.");
   });
 
   it("says when there is nothing open", async () => {

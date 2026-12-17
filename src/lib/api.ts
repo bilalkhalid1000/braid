@@ -645,8 +645,8 @@ export const api = {
   skipOperation: (id: string) => invoke<string>("skip_operation", { id }),
 
   openInFileManager: (id: string) => invoke<string>("open_in_file_manager", { id }),
-  /** `gh <args>` in a repository folder, open or not. Only `pr` and
-   *  `api graphql` are let through. */
+  /** `gh <args>` in a repository folder, open or not. Only `pr`,
+   *  `api graphql` and the calls that work on stacks are let through. */
   gh: (dir: string, args: string[]) => invoke<string>("gh", { dir, args }),
   ghStatus: () => invoke<GhStatus>("gh_status"),
   openInTerminal: (id: string, terminal: string, command: string) =>

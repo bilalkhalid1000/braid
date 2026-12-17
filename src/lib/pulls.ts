@@ -2,6 +2,7 @@
  *  GitHub CLI in each repository's folder. */
 
 import { api, type GhAccount, type GhStatus } from "./api";
+import type { Block } from "./stacks";
 
 /** The pull request list's tab. Not a path, like the repository list's. */
 export const PULLS_TAB = "braid://pull-requests";
@@ -14,18 +15,22 @@ export const PAGE = 50;
    `gh pr list --json statusCheckRollup` reads every check on every pull
    request instead, and GitHub answered that with a 504 for a large one.
    `{owner}` and `{repo}` are filled in by gh from the folder's remotes. */
-const QUERY = `query($owner: String!, $repo: String!) {
+const query = (extra: string) => `query($owner: String!, $repo: String!) {
   repository(owner: $owner, name: $repo) {
     pullRequests(states: OPEN, first: ${PAGE}, orderBy: {field: CREATED_AT, direction: DESC}) {
       totalCount
       nodes {
-        number title url isDraft updatedAt reviewDecision headRefName baseRefName
+        number title url isDraft updatedAt reviewDecision headRefName baseRefName isCrossRepository
+        viewerDidAuthor viewerLatestReviewRequest { id }
+        ${extra}
         author { login }
         commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       }
     }
   }
 }`;
+
+const STACK = "stack { number size baseRefName } stackEntry { position }";
 
 export type Checks = "none" | "pending" | "failing" | "passing";
 
@@ -41,6 +46,14 @@ export interface PullRequest {
   reviewDecision: null | "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED";
   checks: Checks;
   updatedAt: string;
+  /** From a fork, whose branches are not this repository's. */
+  isCrossRepository: boolean;
+  /** Opened by the account gh is signed in as. */
+  mine: boolean;
+  /** That account has been asked to review it, and has not yet. */
+  awaitsMe: boolean;
+  /** Its place in a stack, counted from 1 at the bottom. */
+  stack: { number: number; size: number; base: string; position: number } | null;
 }
 
 export interface PullList {
@@ -49,7 +62,11 @@ export interface PullList {
   total: number;
 }
 
-type Node = Omit<PullRequest, "checks"> & {
+type Node = Omit<PullRequest, "checks" | "stack" | "mine" | "awaitsMe"> & {
+  viewerDidAuthor?: boolean;
+  viewerLatestReviewRequest?: { id: string } | null;
+  stack?: { number: number; size: number; baseRefName: string } | null;
+  stackEntry?: { position: number } | null;
   commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] };
 };
 
@@ -69,22 +86,64 @@ export function checksOf(state: string | null | undefined): Checks {
   }
 }
 
-/** Read the answer to QUERY. */
+/** Read the answer to the query above. */
 export function parsePulls(text: string): PullList {
   const list = JSON.parse(text).data.repository.pullRequests;
   return {
     total: list.totalCount,
-    pulls: (list.nodes as Node[]).map(({ commits, ...pr }) => ({
+    pulls: (list.nodes as Node[]).map(({ commits, stack, stackEntry, viewerDidAuthor, viewerLatestReviewRequest, ...pr }) => ({
       ...pr,
+      mine: viewerDidAuthor === true,
+      awaitsMe: Boolean(viewerLatestReviewRequest),
+      stack:
+        stack && stackEntry
+          ? { number: stack.number, size: stack.size, base: stack.baseRefName, position: stackEntry.position }
+          : null,
       checks: checksOf(commits.nodes[0]?.commit.statusCheckRollup?.state),
     })),
   };
 }
 
-export const listPulls = async (dir: string): Promise<PullList> =>
-  parsePulls(
-    await api.gh(dir, ["api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", `query=${QUERY}`]),
-  );
+const read = (dir: string, extra: string) =>
+  api.gh(dir, ["api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", `query=${query(extra)}`]);
+
+export async function listPulls(dir: string): Promise<PullList> {
+  try {
+    return parsePulls(await read(dir, STACK));
+  } catch (error) {
+    // A GitHub Enterprise Server from before stacks refuses the whole query
+    // over a field it has not heard of.
+    if (!/field '?stack(Entry)?'? doesn't exist/i.test(String(error))) throw error;
+    return parsePulls(await read(dir, ""));
+  }
+}
+
+const passes = (pr: PullRequest) =>
+  !pr.isDraft && pr.checks !== "failing" && pr.checks !== "pending" && pr.reviewDecision === "APPROVED";
+
+/** Approved, green and not a draft: merging is the obvious next step. Merging
+ *  one in a stack lands those below it too, so they have to be ready as well. */
+export function isReady(pr: PullRequest, block: Block | null): boolean {
+  if (!block) return passes(pr);
+  // Built on a stack it has not joined: that one has to land first.
+  if (block.kind === "chain" && block.stack !== null) return false;
+  return block.pulls.slice(0, block.pulls.indexOf(pr) + 1).every(passes);
+}
+
+export type PullView = "all" | "mine" | "review" | "ready";
+
+/** The questions the list gets opened with. */
+export const PULL_VIEWS: {
+  id: PullView;
+  label: string;
+  empty: string;
+  holds: (pr: PullRequest, block: Block | null) => boolean;
+}[] = [
+  { id: "all", label: "All", empty: "No open pull requests.", holds: () => true },
+  { id: "mine", label: "Yours", empty: "You have no open pull requests.", holds: (pr) => pr.mine },
+  { id: "review", label: "To review", empty: "Nobody is waiting on a review from you.", holds: (pr) => pr.awaitsMe },
+  { id: "ready", label: "Ready to merge", empty: "Nothing is both approved and passing.", holds: isReady },
+];
 
 export type MergeMethod = "squash" | "merge" | "rebase";
 

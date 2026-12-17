@@ -377,20 +377,45 @@ pub async fn open_terminal(path: &str, choice: &str, custom: &str) -> Result<Str
 /// GitHub's own CLI rather than its API, for the reason writes go through the
 /// user's own git: sign-in, tokens and enterprise hosts are already set up
 /// there, and gh works out which repository a folder is from its remotes.
-/// Limited to `pr` and `api graphql`, so this is not a general way to run gh
-/// from the page.
+/// Limited by `gh_allowed`, so this is not a general way to run gh from the
+/// page.
 pub async fn gh(dir: &str, args: &[String]) -> Result<String> {
     run_gh("gh", dir, args).await
 }
 
+/// `pr`, `api graphql`, and the REST calls for stacked pull requests, which
+/// neither of the others can do. Those are matched whole: the method, the
+/// path with only its numbers free, and fields that cannot read a file.
+fn gh_allowed(args: &[String]) -> bool {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["pr", ..] | ["api", "graphql", ..] => true,
+        ["api", "-X", method, path, fields @ ..] => {
+            let Some(path) = path.strip_prefix("repos/{owner}/{repo}/") else {
+                return false;
+            };
+            let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+            let uuid = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+
+            let call = match (*method, path.split('/').collect::<Vec<_>>().as_slice()) {
+                ("POST", ["stacks"]) => true,
+                ("POST", ["stacks", n, "add" | "unstack"]) => number(n),
+                ("PUT", ["pulls", n, "merge-async"]) => number(n),
+                ("GET", ["pulls", n, "merge-async", id]) => number(n) && uuid(id),
+                _ => false,
+            };
+            // `-F key=@path` sends the file at that path.
+            call && fields.chunks(2).all(|pair| {
+                matches!(pair, ["-F", field] if field.split_once('=').is_some_and(|(_, v)| !v.starts_with('@')))
+            })
+        }
+        _ => false,
+    }
+}
+
 /// `gh` with the program named, so tests can stand a script in for gh.
 async fn run_gh(program: &str, dir: &str, args: &[String]) -> Result<String> {
-    let allowed = match args {
-        [first, ..] if first == "pr" => true,
-        [first, second, ..] => first == "api" && second == "graphql",
-        _ => false,
-    };
-    if !allowed {
+    if !gh_allowed(args) {
         return Err(AppError::App(format!("gh {} is not allowed", args.join(" "))));
     }
 
@@ -542,6 +567,40 @@ fn without_appdir(value: &str, appdir: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gh_runs_pull_request_and_stack_calls_and_nothing_else() {
+        let allowed = |line: &str| gh_allowed(&line.split(' ').map(String::from).collect::<Vec<_>>());
+        let repo = "repos/{owner}/{repo}";
+
+        for line in [
+            "pr merge 12 --squash".to_string(),
+            "api graphql -f query=x".into(),
+            format!("api -X POST {repo}/stacks -F pull_requests[]=1 -F pull_requests[]=2"),
+            format!("api -X POST {repo}/stacks/42/add -F pull_requests[]=3"),
+            format!("api -X POST {repo}/stacks/42/unstack"),
+            format!("api -X PUT {repo}/pulls/7/merge-async -F merge_method=squash"),
+            format!("api -X GET {repo}/pulls/7/merge-async/630b9d5e-3f2a-4f7e-8b0c-2d5f9a8c1e42"),
+        ] {
+            assert!(allowed(&line), "{line}");
+        }
+
+        for line in [
+            "auth token".to_string(),
+            "api repos/{owner}/{repo}/stacks".into(),
+            "api -X POST repos/someone/else/stacks".into(),
+            format!("api -X DELETE {repo}"),
+            format!("api -X DELETE {repo}/stacks/42/unstack"),
+            format!("api -X POST {repo}/stacks/../hooks"),
+            format!("api -X POST {repo}/stacks/42/../../hooks"),
+            format!("api -X PUT {repo}/pulls/7/merge-async?x=1"),
+            format!("api -X POST {repo}/stacks -F pull_requests[]=@/etc/passwd"),
+            format!("api -X POST {repo}/stacks --input secrets.json"),
+            format!("api -X POST {repo}/stacks -F"),
+        ] {
+            assert!(!allowed(&line), "{line}");
+        }
+    }
 
     #[test]
     fn file_manager_passes_the_path_through_unquoted() {

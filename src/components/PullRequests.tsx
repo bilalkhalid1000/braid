@@ -3,7 +3,27 @@ import { useEffect, useMemo, useState } from "react";
 
 import { displayName, type Bookmark } from "../lib/library";
 import { api } from "../lib/api";
-import { ghSetup, listPulls, pullActions, type MergeMethod, type PullRequest } from "../lib/pulls";
+import {
+  ghSetup,
+  isReady,
+  listPulls,
+  PULL_VIEWS,
+  pullActions,
+  type MergeMethod,
+  type PullRequest,
+  type PullView,
+} from "../lib/pulls";
+import {
+  arrange,
+  cannotStackOn,
+  freeBranches,
+  landsWith,
+  mergeStacked,
+  stackBranch,
+  stackPulls,
+  unstack,
+  type Block,
+} from "../lib/stacks";
 import { GhSetupPanel, GhStatusLine } from "./GhSetup";
 import { shortcutLabel } from "../lib/shortcutLabel";
 import { useCommands } from "../lib/useCommands";
@@ -12,6 +32,7 @@ import { relativeTime } from "./CommitDetail";
 import type { DialogSpec } from "./Dialog";
 import type { MenuEntry } from "./ContextMenu";
 import { FilterInput, matchesFilter } from "./FilterInput";
+import { IconBranch, IconCaret } from "./icons";
 import { useTip } from "./Tip";
 
 interface Props {
@@ -27,25 +48,43 @@ interface Props {
 interface Row {
   repo: Bookmark;
   pr: PullRequest;
+  /** The stack it is in, or the run of branches that could be one. */
+  block: Block | null;
 }
 
-const FRAME = "flex min-h-0 flex-1 flex-col bg-surface outline-none";
-const COLUMN = "mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col px-8 pt-10";
-const LIST = "mt-5 mb-0 min-h-0 flex-1 list-none overflow-y-auto p-0 pb-8";
+/** The row on screen. By repository as well as address: two clones of one
+ *  repository list the same pull requests. */
+const rowElement = ({ repo, pr }: Row) =>
+  document.querySelector(`[data-repo="${CSS.escape(repo.path)}"][data-pull="${CSS.escape(pr.url)}"]`);
 
-/* The sidebar's section heading, so a repository reads as a section here too. */
+const FRAME =
+  "@container mx-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface outline-none";
+const BAR = "flex min-h-20 flex-none flex-wrap items-center gap-x-6 gap-y-3 border-b border-b-border-soft px-6 py-3";
+const LIST = "relative m-0 min-h-0 flex-1 list-none overflow-y-auto p-0 pb-8";
+const NOTE = "m-0 flex-none border-b border-b-border-soft px-6 py-3 text-small";
+
+const VIEW =
+  "flex items-center gap-3 rounded-[4px] border-0 px-4 py-[3px] text-small whitespace-nowrap cursor-pointer";
+const VIEW_ON = "bg-surface font-medium text-text shadow-[0_0_0_1px_var(--color-border)]";
+const VIEW_OFF = "bg-transparent text-text-dim hover:text-text";
+
+/* Sticks while its pull requests scroll under it, so it needs a fill of its
+   own, and one that reads as a band rather than as one more row. */
 const GROUP =
-  "sticky top-0 z-[1] flex items-center gap-3 bg-surface pt-5 pb-2 border-b border-b-border " +
-  "uppercase tracking-[0.09em] text-micro font-semibold text-text-dim";
+  "sticky top-0 z-[2] flex h-15 items-center gap-4 bg-surface-alt px-6 border-b border-b-border-soft " +
+  "text-small font-semibold text-text";
 
+/* One line each, on the columns history uses: what it is, where it comes
+   from, how it stands, who and when. The middle two give way first when the
+   window narrows. */
 const ROW =
-  "grid grid-cols-[18px_56px_minmax(0,1fr)_140px_128px_auto] items-center gap-x-3 " +
-  "px-3 py-[9px] border-b border-b-border-soft cursor-pointer";
-const CURSOR = "bg-surface-alt shadow-[inset_0_0_0_1px_var(--color-accent)]";
+  "relative grid h-17 grid-cols-[20px_48px_minmax(0,1fr)_128px_132px] items-center gap-x-5 px-6 cursor-pointer " +
+  "@min-[900px]:grid-cols-[20px_48px_minmax(0,1.8fr)_minmax(0,1fr)_128px_112px_132px]";
+const WIDE_ONLY = "hidden @min-[900px]:block";
+const CURSOR = "bg-select";
 const NUMBER = "text-right font-mono text-small text-text-faint";
-const TITLE = "truncate";
-const META = "truncate font-mono text-micro text-text-faint";
-const DRAFT = "mr-2 rounded-sm bg-border-soft px-[6px] py-px align-[1px] text-micro text-text-dim";
+
+const STACK_HEAD = "mt-3 flex h-14 items-center gap-5 px-6 text-small text-text-faint";
 
 /* Checks decide whether a merge is safe, so they lead the row. */
 const CHECK_ICON = {
@@ -56,21 +95,81 @@ const CHECK_ICON = {
 } as const;
 
 const REVIEW = {
-  APPROVED: ["Approved", "text-added"],
-  CHANGES_REQUESTED: ["Changes requested", "text-removed"],
+  APPROVED: ["Approved", "bg-added-bg text-added"],
+  CHANGES_REQUESTED: ["Changes requested", "bg-removed-bg text-removed"],
   REVIEW_REQUIRED: ["Needs review", "text-text-faint"],
 } as const;
 
-function ChecksIcon({ state }: { state: keyof typeof CHECK_ICON }) {
+/** How it stands with its reviewers. A draft has not asked them yet. Only an
+ *  answer gets a fill: "needs review" is most of any list, and a column of
+ *  pills saying so would bury the two that say something. */
+function Standing({ pr }: { pr: PullRequest }) {
+  const [label, look] = pr.isDraft
+    ? (["Draft", "border border-border text-text-dim"] as const)
+    : pr.reviewDecision
+      ? REVIEW[pr.reviewDecision]
+      : (["", ""] as const);
+  if (!label) return <span />;
+  const pill = look !== REVIEW.REVIEW_REQUIRED[1];
+  return (
+    <span className="flex min-w-0">
+      <span className={`truncate text-micro leading-[18px] ${pill ? "rounded-full px-4" : ""} ${look}`}>{label}</span>
+    </span>
+  );
+}
+
+/** A row's check mark, and the link to the one above it in a stack. Dotted for a
+ *  run that only looks like a stack.
+ *
+ *  One drawing, so the link shares the mark's own axis: as separate boxes the
+ *  two round to different pixels on a scaled display. The link is drawn whole
+ *  by the lower row, which paints over the fill of the one above, as two halves
+ *  would show where they meet. It stops short of both marks. */
+function ChecksIcon({ state, above }: { state: keyof typeof CHECK_ICON; above: Block["kind"] | null }) {
   const { color, path } = CHECK_ICON[state];
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-      strokeLinecap="round" strokeLinejoin="round" className={color} aria-hidden>
-      <circle cx="12" cy="12" r="9" strokeDasharray={state === "none" ? "3 3" : undefined} />
-      {path && <path d={path} />}
+    <svg width="16" height="34" viewBox="0 0 24 51" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" className="overflow-visible" aria-hidden>
+      {above === "stack" && <path className="text-text-faint" d="M12 -9V9" />}
+      {above === "chain" && (
+        <path className="text-text-faint" strokeWidth="2.5" d="M12 -8.25v0M12 -2.75v0M12 2.75v0M12 8.25v0" />
+      )}
+      <g className={color} transform="translate(0 13.5)">
+        <circle cx="12" cy="12" r="9" strokeDasharray={state === "none" ? "3 3" : undefined} />
+        {path && <path d={path} />}
+      </g>
     </svg>
   );
 }
+
+function StackIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3l9 5-9 5-9-5z" />
+      <path d="M3 12.5l9 5 9-5M3 17l9 5 9-5" />
+    </svg>
+  );
+}
+
+/** In a stack the branch under it is on the next row, so only the bottom one
+ *  has a base worth naming. */
+const showsBase = ({ pr, block }: Row) => block === null || block.pulls[0] === pr;
+
+const count = (n: number) => `${n} pull ${n === 1 ? "request" : "requests"}`;
+
+/** Its name, then the rest of the sentence. */
+function describeBlock({ kind, stack, base, size, pulls }: Block): [string, string] {
+  if (kind === "stack") {
+    const shown = pulls.length < size ? `, ${pulls.length} open here` : "";
+    return [`Stack #${stack}`, `: ${count(size)} into ${base}${shown}`];
+  }
+  if (stack !== null) return [count(size), ` on top of stack #${stack}, not in it yet`];
+  return [count(size), ` built on each other, into ${base}, not stacked yet`];
+}
+
+const stackLabel = ({ stack, size }: Block) =>
+  stack !== null ? `Add to stack #${stack}` : `Stack these ${size}`;
 
 /** Every open pull request in every repository on the shelf.
  *
@@ -82,6 +181,7 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
   const { keymap } = useSettings();
   const tip = useTip();
   const [filter, setFilter] = useState("");
+  const [view, setView] = useState<PullView>("all");
   const [cursor, setCursor] = useState(0);
 
   // ponytail: one gh call per repository, every time the tab opens. Cached for a
@@ -109,22 +209,35 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
     .map((r, i) => ({ repo: repos[i]!, error: r.error }))
     .filter((r) => r.error && !/no git remotes|known GitHub host|not a git repository|no longer exists/i.test(String(r.error)));
 
-  const rows = useMemo<Row[]>(
+  const all = useMemo<Row[]>(
     () =>
       results.flatMap((r, i) =>
-        (r.data?.pulls ?? [])
-          .map((pr) => ({ repo: repos[i]!, pr }))
-          .filter(
-            ({ repo, pr }) =>
-              matchesFilter(pr.title, filter) ||
-              matchesFilter(displayName(repo), filter) ||
-              matchesFilter(pr.headRefName, filter) ||
-              matchesFilter(pr.author?.login ?? "", filter),
-          ),
+        arrange(r.data?.pulls ?? [])
+          .map(({ pr, block }) => ({ repo: repos[i]!, pr, block })),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [results.map((r) => r.dataUpdatedAt).join(), repos, filter],
+    [results.map((r) => r.dataUpdatedAt).join(), repos],
   );
+
+  const showing = PULL_VIEWS.find((option) => option.id === view)!;
+  const rows = useMemo(
+    () =>
+      all.filter(
+        ({ repo, pr, block }) =>
+          showing.holds(pr, block) &&
+          (matchesFilter(pr.title, filter) ||
+            matchesFilter(`#${pr.number}`, filter) ||
+            matchesFilter(displayName(repo), filter) ||
+            matchesFilter(pr.headRefName, filter) ||
+            matchesFilter(pr.author?.login ?? "", filter)),
+      ),
+    [all, showing, filter],
+  );
+
+  const show = (next: PullView) => {
+    setView(next);
+    setCursor(0);
+  };
 
   useEffect(() => {
     setCursor((at) => Math.min(at, Math.max(rows.length - 1, 0)));
@@ -134,7 +247,7 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
 
   useEffect(() => {
     if (!selected) return;
-    document.querySelector(`[data-pull="${CSS.escape(selected.pr.url)}"]`)?.scrollIntoView({ block: "nearest" });
+    rowElement(selected)?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
   const move = (delta: number) => setCursor((at) => Math.min(Math.max(at + delta, 0), Math.max(rows.length - 1, 0)));
@@ -143,6 +256,16 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
   const run = async (label: string, row: Row, action: () => Promise<unknown>) => {
     await perform(label, action);
     await queryClient.invalidateQueries({ queryKey: ["pulls", row.repo.path] });
+  };
+
+  /** Look something up before asking. Only a failure is worth a toast. */
+  const lookUp = async <T,>(label: string, read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch (error) {
+      await perform(label, () => Promise.reject(error));
+      return null;
+    }
   };
 
   const name = (row: Row) => `#${row.pr.number} in ${displayName(row.repo)}`;
@@ -158,8 +281,81 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
       ? void run(`Mark ${name(row)} ready`, row, () => pullActions.ready(row.repo.path, row.pr.number))
       : void run(`Turn ${name(row)} back into a draft`, row, () => pullActions.draft(row.repo.path, row.pr.number));
 
+  /** Merging one in a stack lands everything under it too, so it says which. */
+  const mergeStack = async (row: Row, method: MergeMethod) => {
+    const landing = await lookUp(`Read the stack under ${name(row)}`, () => landsWith(row.repo.path, row.pr.number));
+    if (!landing) return;
+
+    const many = landing.length > 1;
+    const how = { squash: "squashed into a commit", merge: "with a merge commit", rebase: "rebased" }[method];
+    onConfirm({
+      title: many ? `Merge ${landing.length} pull requests` : `Merge ${name(row)}`,
+      message:
+        `Into ${row.pr.stack!.base}, each ${how}${many ? ", all or none" : ""}:\n\n` +
+        landing.map((pr) => `#${pr.number}  ${pr.title}${pr.isDraft ? " (draft)" : ""}`).join("\n") +
+        (landing.some((pr) => pr.isDraft) ? "\n\nGitHub will refuse while one of them is a draft." : ""),
+      confirmLabel: many ? `Merge ${landing.length}` : "Merge",
+      onConfirm: () =>
+        void run(`Merge ${name(row)}${many ? ` and ${landing.length - 1} below it` : ""}`, row, () =>
+          mergeStacked(row.repo.path, row.pr.number, method),
+        ),
+    });
+  };
+
+  const stackThese = (row: Row, block: Block) =>
+    void run(
+      block.stack === null ? `Stack ${block.size} pull requests` : `Add ${block.size} to stack #${block.stack}`,
+      row,
+      () => stackPulls(row.repo.path, block.pulls.map((pr) => pr.number), block.stack),
+    );
+
+  const takeApart = (row: Row, stack: number) =>
+    onConfirm({
+      title: `Unstack #${stack}`,
+      message:
+        "The pull requests stay open and keep the branches they target. They stop being checked against the bottom of the stack, and merge one at a time.",
+      confirmLabel: "Unstack",
+      onConfirm: () => void run(`Unstack #${stack} in ${displayName(row.repo)}`, row, () => unstack(row.repo.path, stack)),
+    });
+
+  const stackOnTop = async (row: Row) => {
+    const branches = await lookUp(`Read the branches of ${displayName(row.repo)}`, () => freeBranches(row.repo.path));
+    if (!branches) return;
+
+    onConfirm({
+      title: `Stack on ${name(row)}`,
+      message: `Opens a pull request into ${row.pr.headRefName} and stacks it on this one.`,
+      fields: [
+        {
+          key: "head",
+          label: "Branch",
+          placeholder: "feature/next",
+          options: branches.map((value) => ({ value })),
+          describe: (value) =>
+            value.trim() && !branches.includes(value.trim()) ? "Not among the branches on GitHub. Push it first." : undefined,
+        },
+        { key: "title", label: "Title", placeholder: "What it does" },
+      ],
+      checkboxes: [{ key: "draft", label: "Open as a draft", value: false }],
+      confirmLabel: "Open and stack",
+      onConfirm: ({ head, title, draft }) =>
+        void run(`Stack ${head} on ${name(row)}`, row, () =>
+          stackBranch(row.repo.path, row.pr, row.block, { head: head!, title: title!, draft: draft === "true" }),
+        ),
+    });
+  };
+
+  const stackEntries = (row: Row): MenuEntry[] => {
+    const { block, pr } = row;
+    return [
+      { label: "Stack a branch on this…", disabled: cannotStackOn(pr, block) !== null, onClick: () => void stackOnTop(row) },
+      ...(block?.kind === "chain" ? [{ label: stackLabel(block), onClick: () => stackThese(row, block) }] : []),
+      ...(pr.stack ? [{ label: `Unstack #${pr.stack.number}…`, onClick: () => takeApart(row, pr.stack!.number) }] : []),
+    ];
+  };
+
   const merge = (row: Row, method: MergeMethod) =>
-    void run(`Merge ${name(row)}`, row, () => pullActions.merge(row.repo.path, row.pr.number, method));
+    row.pr.stack ? void mergeStack(row, method) : void run(`Merge ${name(row)}`, row, () => pullActions.merge(row.repo.path, row.pr.number, method));
 
   const close = (row: Row) =>
     onConfirm({
@@ -170,17 +366,23 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
       onConfirm: () => void run(`Close ${name(row)}`, row, () => pullActions.close(row.repo.path, row.pr.number)),
     });
 
-  const mergeEntries = (row: Row): MenuEntry[] => [
-    { label: "Squash and merge", onClick: () => merge(row, "squash"), disabled: row.pr.isDraft },
-    { label: "Create a merge commit", onClick: () => merge(row, "merge"), disabled: row.pr.isDraft },
-    { label: "Rebase and merge", onClick: () => merge(row, "rebase"), disabled: row.pr.isDraft },
-  ];
+  const mergeEntries = (row: Row): MenuEntry[] => {
+    // In a stack each one asks first, naming what else it lands.
+    const more = row.pr.stack ? "…" : "";
+    return [
+      { label: `Squash and merge${more}`, onClick: () => merge(row, "squash"), disabled: row.pr.isDraft },
+      { label: `Create a merge commit${more}`, onClick: () => merge(row, "merge"), disabled: row.pr.isDraft },
+      { label: `Rebase and merge${more}`, onClick: () => merge(row, "rebase"), disabled: row.pr.isDraft },
+    ];
+  };
 
   const menuEntries = (row: Row): MenuEntry[] => [
     { label: "Open on GitHub", hint: shortcutLabel(keymap["pulls.open"]), onClick: () => onBrowse(row.pr.url) },
     { label: "Check out", hint: shortcutLabel(keymap["pulls.checkout"]), onClick: () => checkout(row) },
     "separator",
     ...mergeEntries(row),
+    "separator",
+    ...stackEntries(row),
     "separator",
     { label: "Approve", hint: shortcutLabel(keymap["pulls.approve"]), onClick: () => approve(row) },
     {
@@ -194,7 +396,7 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
 
   /** Under the row the cursor is on, for menus raised by a key. */
   const anchor = (row: Row): [number, number] => {
-    const box = document.querySelector(`[data-pull="${CSS.escape(row.pr.url)}"]`)?.getBoundingClientRect();
+    const box = rowElement(row)?.getBoundingClientRect();
     return box ? [box.right - 240, box.bottom] : [window.innerWidth / 2 - 100, 120];
   };
 
@@ -205,6 +407,9 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
       "pulls.open": () => selected && onBrowse(selected.pr.url),
       "pulls.checkout": () => selected && checkout(selected),
       "pulls.merge": () => selected && onMenu(...anchor(selected), mergeEntries(selected)),
+      "pulls.stack": () => selected && onMenu(...anchor(selected), stackEntries(selected)),
+      "pulls.view": () =>
+        show(PULL_VIEWS[(PULL_VIEWS.indexOf(showing) + 1) % PULL_VIEWS.length]!.id),
       "pulls.approve": () => selected && approve(selected),
       "pulls.draft": () => selected && toggleDraft(selected),
       "pulls.close": () => selected && close(selected),
@@ -221,79 +426,106 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
 
   return (
     <div className={FRAME}>
-      <div className={COLUMN}>
-        <header className="flex flex-none items-baseline gap-4">
-          <h1 className="m-0 text-[17px] font-semibold tracking-[0.01em]">Pull requests</h1>
+      <header className={BAR}>
+        <div className="flex items-baseline gap-4">
+          <h1 className="m-0 text-lead font-semibold tracking-[-0.01em]">Pull requests</h1>
           {total > 0 && <span className="font-mono text-small text-text-faint">{total.toLocaleString()}</span>}
           {loading && <span className="text-small text-text-faint">Reading…</span>}
+        </div>
 
-          <div className="ml-auto flex items-center gap-3">
-            <div className={`w-64 ${ready ? "" : "invisible"}`}>
-              <FilterInput
-                value={filter}
-                onChange={setFilter}
-                name="pulls"
-                placeholder="Filter pull requests"
-                matches={rows.length}
-              />
-            </div>
-            <button
-              className="btn"
-              {...tip("Ask GitHub again", "app.refresh")}
-              onClick={() => {
-                void queryClient.invalidateQueries({ queryKey: ["gh-status"] });
-                void queryClient.invalidateQueries({ queryKey: ["pulls"] });
-              }}
-            >
-              Refresh
-            </button>
+        {ready && (
+          <div className="flex flex-none gap-1 rounded-sm bg-chrome-alt p-[3px]" role="group" aria-label="Which to show">
+            {PULL_VIEWS.map((option) => (
+              <button
+                key={option.id}
+                className={`${VIEW} ${option.id === view ? VIEW_ON : VIEW_OFF}`}
+                aria-pressed={option.id === view}
+                {...tip(option.label, "pulls.view")}
+                onClick={() => show(option.id)}
+              >
+                {option.label}
+                {/* The heading has the count of everything. */}
+                {option.id !== "all" && (
+                  <span className="font-mono text-micro text-text-faint">
+                    {all.filter(({ pr, block }) => option.holds(pr, block)).length}
+                  </span>
+                )}
+              </button>
+            ))}
           </div>
-        </header>
-
-        {setup?.kind === "ready" && <GhStatusLine setup={setup} />}
-        {status.isError && (
-          <p className="mt-3 mb-0 text-small text-removed">Could not check the GitHub CLI: {String(status.error)}</p>
         )}
-        {setup && setup.kind !== "ready" && (
+
+        <div className="ml-auto flex items-center gap-4">
+          {ready && (
+            <FilterInput
+              className="w-[220px]"
+              value={filter}
+              onChange={setFilter}
+              name="pulls"
+              placeholder="Filter pull requests"
+              matches={rows.length}
+            />
+          )}
+          <button
+            className="btn"
+            {...tip("Ask GitHub again", "app.refresh")}
+            onClick={() => {
+              void queryClient.invalidateQueries({ queryKey: ["gh-status"] });
+              void queryClient.invalidateQueries({ queryKey: ["pulls"] });
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+      </header>
+
+      {status.isError && (
+        <p className={`${NOTE} bg-removed-bg text-removed`}>Could not check the GitHub CLI: {String(status.error)}</p>
+      )}
+      {failed.map(({ repo, error }) => (
+        <p key={repo.path} className={`${NOTE} bg-removed-bg text-removed`}>
+          {displayName(repo)}: {String(error)}
+        </p>
+      ))}
+
+      {setup && setup.kind !== "ready" && (
+        <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-8">
           <GhSetupPanel
             setup={setup}
             checking={status.isFetching}
             onCheck={() => void status.refetch()}
             onBrowse={onBrowse}
           />
-        )}
+        </div>
+      )}
 
-        {failed.map(({ repo, error }) => (
-          <p key={repo.path} className="mt-3 mb-0 text-small text-removed">
-            {displayName(repo)}: {String(error)}
-          </p>
-        ))}
-
-        {ready && <ul className={LIST}>
+      {ready && (
+        <ul className={LIST}>
           {rows.map((row, index) => {
-            const { repo, pr } = row;
-            const checks = pr.checks;
-            const review = pr.reviewDecision ? REVIEW[pr.reviewDecision] : null;
-            const firstOfRepo = index === 0 || rows[index - 1]!.repo !== repo;
-            const count = firstOfRepo ? rows.filter((r) => r.repo === repo).length : 0;
+            const { repo, pr, block } = row;
+            const before = rows[index - 1];
+            const firstOfRepo = before?.repo !== repo;
+            const firstOfBlock = block !== null && before?.block !== block;
             const here = index === cursor;
-            // Approved, green and not a draft: the merge is the obvious next step.
-            const ready = !pr.isDraft && checks !== "failing" && checks !== "pending" && pr.reviewDecision === "APPROVED";
 
             return (
-              <li key={pr.url} className="contents">
+              <li key={`${repo.path} ${pr.url}`} className="contents">
                 {firstOfRepo && (
                   <div className={GROUP}>
                     {displayName(repo)}
-                    <span className="font-mono font-normal normal-case tracking-normal text-text-faint">
-                      {count}
+                    <span className="text-micro font-normal text-text-faint tabular-nums">
+                      {rows.filter((r) => r.repo === repo).length}
                       {unread(repo) !== null && ` of ${unread(repo)!.toLocaleString()}, the newest`}
                     </span>
                   </div>
                 )}
+                {firstOfBlock && <StackHead block={block} onStack={() => stackThese(row, block)} />}
+                {/* A gap where a stack ends, or the next one reads as part of it. */}
+                {!block && !firstOfRepo && before?.block && <div className="h-4" />}
                 <div
+                  data-repo={repo.path}
                   data-pull={pr.url}
-                  className={`${ROW} ${here ? CURSOR : "hover:bg-surface-alt"}`}
+                  className={`${ROW} ${here ? CURSOR : ""}`}
                   onMouseEnter={() => setCursor(index)}
                   onClick={() => onBrowse(pr.url)}
                   onContextMenu={(e) => {
@@ -301,51 +533,59 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
                     onMenu(e.clientX, e.clientY, menuEntries(row));
                   }}
                 >
-                  <span className="flex" {...tip(CHECK_ICON[checks].tip)}>
-                    <ChecksIcon state={checks} />
+                  <span className="flex justify-center" {...tip(CHECK_ICON[pr.checks].tip)}>
+                    <ChecksIcon state={pr.checks} above={block && before?.block === block ? block.kind : null} />
                   </span>
 
                   <span className={NUMBER}>#{pr.number}</span>
 
-                  <span className="grid min-w-0 gap-[3px]" {...tip("Open on GitHub", "pulls.open")}>
-                    <span className={`${TITLE} ${pr.isDraft ? "text-text-dim" : "text-text"}`}>
-                      {pr.isDraft && <span className={DRAFT}>Draft</span>}
-                      {pr.title}
-                    </span>
-                    <span className={META}>
-                      {pr.headRefName} <span className="text-text-faint/60">→</span> {pr.baseRefName}
-                    </span>
-                  </span>
-
-                  <span className={`truncate text-small ${review ? review[1] : "text-text-faint"}`}>
-                    {review ? review[0] : ""}
-                  </span>
-
-                  <span className="grid min-w-0 justify-items-end gap-[3px] text-right">
-                    <span className="max-w-full truncate text-small text-text-dim">{pr.author?.login ?? "ghost"}</span>
-                    <span className="text-micro text-text-faint">{relativeTime(Date.parse(pr.updatedAt) / 1000)}</span>
-                  </span>
-
-                  {/* Only on the row in front: six rows of identical buttons
-                      were the loudest thing on the screen. The space stays
-                      reserved, so moving the cursor never shifts a column. */}
                   <span
-                    className={`flex items-center gap-2 ${here ? "" : "invisible"}`}
+                    className={`truncate ${pr.isDraft ? "text-text-dim" : "text-text"}`}
+                    {...tip(pr.title, "pulls.open", `${pr.headRefName} into ${pr.baseRefName}`)}
+                  >
+                    {pr.title}
+                  </span>
+
+                  <span className={`${WIDE_ONLY} truncate font-mono text-micro text-text-faint`}>
+                    {pr.headRefName}
+                    {showsBase(row) && ` → ${pr.baseRefName}`}
+                  </span>
+
+                  <Standing pr={pr} />
+
+                  <span className={`${WIDE_ONLY} truncate text-small text-text-dim`}>{pr.author?.login ?? "ghost"}</span>
+
+                  <span className={`text-right text-small whitespace-nowrap text-text-faint ${here ? "invisible" : ""}`}>
+                    {relativeTime(Date.parse(pr.updatedAt) / 1000)}
+                  </span>
+
+                  {/* Only on the row in front, and in the date's place: rows of
+                      identical buttons were the loudest thing on the screen,
+                      and a column kept empty for them the next worst. */}
+                  <span
+                    className={`absolute inset-y-0 right-6 flex items-center gap-2 ${here ? "" : "invisible"}`}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <button className="btn btn-small" {...tip("Check out", "pulls.checkout")} onClick={() => checkout(row)}>
-                      Check out
+                    <button
+                      className="btn btn-small flex h-12 items-center px-3 [&_svg]:size-7"
+                      aria-label="Check out"
+                      {...tip("Check out", "pulls.checkout")}
+                      onClick={() => checkout(row)}
+                    >
+                      <IconBranch />
                     </button>
                     <button
-                      className={`btn-small disabled:cursor-default disabled:opacity-40 ${ready ? "btn-primary" : "btn"}`}
+                      className={`btn-small flex h-12 items-center gap-2 disabled:cursor-default disabled:opacity-40 [&_svg]:size-5 ${
+                        isReady(pr, block) ? "btn-primary" : "btn"
+                      }`}
                       disabled={pr.isDraft}
                       {...tip("Merge", "pulls.merge", pr.isDraft ? "A draft cannot be merged" : undefined)}
                       onClick={(e) => onMenu(e.clientX, e.clientY, mergeEntries(row))}
                     >
-                      Merge ▾
+                      Merge <IconCaret />
                     </button>
                     <button
-                      className="btn btn-small px-2"
+                      className="btn btn-small h-12 px-3"
                       aria-label="More actions"
                       {...tip("More")}
                       onClick={(e) => onMenu(e.clientX, e.clientY, menuEntries(row))}
@@ -359,12 +599,43 @@ export function PullRequests({ repos, keyboardActive, perform, onMenu, onConfirm
           })}
 
           {!loading && rows.length === 0 && (
-            <li className="py-6 text-text-faint">
-              {filter ? `Nothing matches “${filter}”.` : repos.length === 0 ? "No repositories on the shelf yet." : "No open pull requests."}
+            <li className="pane-empty py-12">
+              {filter
+                ? `Nothing matches “${filter}”.`
+                : repos.length === 0
+                  ? "No repositories on the shelf yet."
+                  : showing.empty}
             </li>
           )}
-        </ul>}
-      </div>
+        </ul>
+      )}
+
+      {setup?.kind === "ready" && (
+        <footer className="flex-none border-t border-t-border-soft px-6 py-3">
+          <GhStatusLine setup={setup} />
+        </footer>
+      )}
+    </div>
+  );
+}
+
+/** Over a stack's first row, with its icon on the column the lane runs down. */
+function StackHead({ block, onStack }: { block: Block; onStack: () => void }) {
+  const [name, rest] = describeBlock(block);
+  return (
+    <div className={STACK_HEAD} data-stack={block.stack ?? undefined}>
+      <span className={`flex w-10 flex-none justify-center ${block.kind === "stack" ? "text-accent" : ""}`}>
+        <StackIcon />
+      </span>
+      <span className="truncate">
+        <span className="font-medium text-text-dim">{name}</span>
+        {rest}
+      </span>
+      {block.kind === "chain" && (
+        <button className="btn btn-small" onClick={onStack}>
+          {stackLabel(block)}
+        </button>
+      )}
     </div>
   );
 }
