@@ -37,6 +37,29 @@ async fn undo_takes_a_commit_back() {
 }
 
 #[tokio::test]
+async fn undo_takes_a_whole_rebase_back() {
+    let repo = TestRepo::new();
+    repo.git(&["checkout", "-b", "dev"]);
+    for name in ["a", "b"] {
+        repo.write(&format!("{name}.txt"), "x\n");
+        repo.commit_all(&format!("Add {name}"));
+    }
+    let before = repo.head();
+    repo.git(&["checkout", "main"]);
+    repo.write("m.txt", "m\n");
+    repo.commit_all("Move main");
+    // Naming the branch starts the rebase from main, so the entry before its
+    // start is main's tip and not where dev was.
+    repo.git(&["rebase", "main", "dev"]);
+    assert_ne!(repo.head(), before);
+
+    undo(repo.git_api()).await.unwrap();
+
+    assert_eq!(repo.head(), before);
+    assert_eq!(repo.git(&["branch", "--show-current"]).trim(), "dev");
+}
+
+#[tokio::test]
 async fn undo_of_a_checkout_goes_back_to_the_branch() {
     let repo = TestRepo::new();
     repo.git(&["checkout", "-b", "dev"]);

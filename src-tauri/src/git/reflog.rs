@@ -26,11 +26,15 @@ const FIELD: &str = "\x1f";
 
 /// The newest `limit` moves of HEAD.
 pub async fn reflog(git: &Git, limit: usize) -> Result<Vec<ReflogEntry>> {
+    moves_of(git, "HEAD", limit).await
+}
+
+async fn moves_of(git: &Git, name: &str, limit: usize) -> Result<Vec<ReflogEntry>> {
     let count = format!("-n{limit}");
     let format = format!("--format=%H{FIELD}%h{FIELD}%gd{FIELD}%gs{FIELD}%cr");
     // Exit 128 in a repository with no commits yet: an empty reflog, not an error.
     let out = git
-        .run_str_allowing(&["log", "--walk-reflogs", &count, &format, "HEAD"], &[128])
+        .run_str_allowing(&["log", "--walk-reflogs", &count, &format, name], &[128])
         .await?;
 
     Ok(parse(&out))
@@ -58,11 +62,30 @@ fn checkout_origin(subject: &str) -> Option<&str> {
     Some(from)
 }
 
+/// The end of a rebase: "rebase (finish): ...", "pull --rebase (finish): ...".
+fn finished_rebase(subject: &str) -> bool {
+    subject.contains("rebase") && subject.contains("(finish):")
+}
+
+/// Where the checked-out branch was before a rebase that just finished.
+///
+/// HEAD walks through every commit a rebase replays, and its last step is
+/// onto the commit it already has, so the entry before it is the rebase's own
+/// result. The branch moves once, so its own log has the answer.
+async fn before_rebase(git: &Git) -> Result<Option<ReflogEntry>> {
+    let branch = git.run_str_allowing(&["symbolic-ref", "-q", "HEAD"], &[1]).await?;
+    if branch.trim().is_empty() {
+        return Ok(None);
+    }
+    let mut moves = moves_of(git, branch.trim(), 2).await?;
+    Ok((moves.len() == 2 && finished_rebase(&moves[0].subject)).then(|| moves.remove(1)))
+}
+
 /// Put HEAD back where it was before the last thing that moved it.
 ///
 /// A checkout is undone by checking out where it came from. Anything else --
 /// a commit, a reset, a rebase, a merge -- is undone by moving the branch
-/// back to the previous entry, hard, which is why it refuses while there are
+/// back to where it was before, hard, which is why it refuses while there are
 /// uncommitted changes to tracked files: those would go with it.
 pub async fn undo(git: &Git) -> Result<String> {
     let entries = reflog(git, 2).await?;
@@ -91,6 +114,9 @@ pub async fn undo(git: &Git) -> Result<String> {
                 .into(),
         });
     }
+
+    let whole = if finished_rebase(&last.subject) { before_rebase(git).await? } else { None };
+    let before = whole.as_ref().unwrap_or(before);
 
     git.run_reported(&["reset", "--hard", &before.oid]).await?;
     Ok(format!(
@@ -122,5 +148,13 @@ mod tests {
             Some("main")
         );
         assert_eq!(checkout_origin("commit: Add x"), None);
+    }
+
+    #[test]
+    fn knows_the_end_of_a_rebase() {
+        assert!(finished_rebase("rebase (finish): returning to refs/heads/main"));
+        assert!(finished_rebase("pull --rebase (finish): returning to refs/heads/main"));
+        assert!(!finished_rebase("rebase (pick): Add x"));
+        assert!(!finished_rebase("commit: rebase notes"));
     }
 }
