@@ -32,6 +32,8 @@ export function hostingOf(remoteUrl: string): Hosting | null {
     path = scp[2];
   }
   if (!host || !path) return null;
+  // "C:/repos/app.git" reads as host C. Git takes a lone letter for a drive too.
+  if (!full && /^[a-z]$/i.test(host)) return null;
 
   path = path.replace(/\/+$/, "").replace(/\.git$/, "").replace(/^\/+/, "");
   if (!path.includes("/")) return null;

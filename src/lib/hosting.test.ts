@@ -20,6 +20,12 @@ describe("hostingOf", () => {
     }
   });
 
+  it("does not take a Windows drive for a host", () => {
+    for (const url of ["C:/repos/team/app.git", "C:\\repos\\team/app.git", "d:/repos/app"]) {
+      expect(hostingOf(url), url).toBeNull();
+    }
+  });
+
   it("knows the hosts whose pages differ, and names the rest by host", () => {
     expect(hostingOf("git@gitlab.example.com:team/app.git")?.provider).toBe("gitlab");
     expect(hostingOf("https://bitbucket.org/team/app.git")?.provider).toBe("bitbucket");
