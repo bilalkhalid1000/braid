@@ -32,6 +32,9 @@ export interface DialogCheckbox {
 export interface DialogSpec {
   title: string;
   message?: string;
+  /** A file the dialog is about, shown in full in its own box: a path is too
+   *  long to sit in a title, and the user should see exactly what is hit. */
+  path?: string;
   /** Drawn under the message: what the action is about to do. Given the
    *  field values when it is a function, so it can follow what is typed. */
   graphic?: ReactNode | ((values: Record<string, string>) => ReactNode);
@@ -54,8 +57,36 @@ const FIELD =
 /* The git flow setup form is eight fields tall, so the box scrolls rather than
    running off a short window. */
 const FRAME =
-  "grid w-[400px] max-h-[calc(100vh-64px)] gap-6 overflow-y-auto p-8 bg-raised " +
+  "grid w-[400px] grid-cols-[minmax(0,1fr)] max-h-[calc(100vh-64px)] gap-6 overflow-y-auto p-8 bg-raised " +
   "border border-border rounded-lg shadow-pop-lg focus:outline-none";
+
+/** A title can hold a whole path, which has no spaces to wrap at. Offering a
+ *  break after each slash keeps folder names whole where they fit. */
+function breakable(text: string): ReactNode {
+  const parts = text.split("/");
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </span>
+  ));
+}
+
+/** The folders are dim and the file name is bright, so the name is what the
+ *  eye lands on however many folders sit before it. */
+function PathBox({ path }: { path: string }) {
+  const cut = path.lastIndexOf("/") + 1;
+  return (
+    <div className="px-4 py-3 bg-surface border border-border-soft rounded-sm font-mono text-small leading-[1.5] text-text-dim [overflow-wrap:anywhere]">
+      {cut > 0 && breakable(path.slice(0, cut))}
+      <span className="text-text">{path.slice(cut)}</span>
+    </div>
+  );
+}
 
 export function Dialog({ spec, onClose }: { spec: DialogSpec; onClose: () => void }) {
   const [values, setValues] = useState<Record<string, string>>(() => {
@@ -157,9 +188,12 @@ export function Dialog({ spec, onClose }: { spec: DialogSpec; onClose: () => voi
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
       >
-        <h2 className="m-0 text-lead font-semibold tracking-[-0.01em]">{spec.title}</h2>
+        <h2 className="m-0 text-lead font-semibold tracking-[-0.01em] [overflow-wrap:anywhere]">
+          {breakable(spec.title)}
+        </h2>
+        {spec.path && <PathBox path={spec.path} />}
         {spec.message && (
-          <p className="m-0 leading-[1.5] whitespace-pre-wrap text-text-dim">{spec.message}</p>
+          <p className="m-0 leading-[1.5] whitespace-pre-wrap text-text-dim [overflow-wrap:anywhere]">{spec.message}</p>
         )}
         {typeof spec.graphic === "function" ? spec.graphic(values) : spec.graphic}
 

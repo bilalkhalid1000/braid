@@ -1846,7 +1846,8 @@ Takes it off this list only. Nothing on disk is touched, and you can add it agai
     }
 
     setDialog({
-      title: `Discard changes to ${what}`,
+      title: paths.length === 1 ? "Discard changes to this file?" : `Discard changes to ${what}`,
+      path: paths.length === 1 ? paths[0] : undefined,
       message:
         "The working copy goes back to the last commit. Git keeps no record of discarded changes, so this cannot be undone.",
       confirmLabel: "Discard",
